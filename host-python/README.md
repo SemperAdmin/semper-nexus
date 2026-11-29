@@ -10,7 +10,7 @@ It serves Semper Nexus on `http://127.0.0.1:8767` and forwards the page's Explai
 2. Double-click `start_semper_nexus_host.bat`. It finds Python, Anaconda included, and starts the helper.
    Or, in PowerShell, in the folder where you saved the script, run:
    ```powershell
-   py semper_nexus_host.py
+   py -I semper_nexus_host.py
    ```
    If `py` is not found, use `python` instead.
 3. A browser tab opens on `http://127.0.0.1:8767`. Use Semper Nexus in that tab.

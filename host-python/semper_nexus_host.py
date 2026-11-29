@@ -52,6 +52,15 @@ SECURITY MODEL
 
 from __future__ import annotations
 
+import sys
+
+# Run as a script, Python puts this file's folder (often Downloads) first
+# on sys.path, so a planted json.py or ssl.py there would load in place of
+# the standard library. Drop that entry before any other import. The
+# starters also pass -I (isolated mode), which already leaves it out.
+if __name__ == "__main__" and not sys.flags.isolated and sys.path:
+    del sys.path[0]
+
 import argparse
 import http.client
 import http.server
@@ -59,7 +68,6 @@ import json
 import os
 import socket
 import ssl
-import sys
 import threading
 import time
 import urllib.parse
