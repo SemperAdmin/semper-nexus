@@ -1814,7 +1814,6 @@ function filterMessages() {
   renderMaradmins(currentMessages);
   updateResultsCount();
   updateTabCounters();
-  updateGenAiScope();
 }
 
 function clearSearch() {
@@ -2488,7 +2487,8 @@ const genaiState = {
   busy: false,
   confirmedQuestion: null, // health-term question the user has been warned about
   showError: null,
-  explained: new WeakMap() // item -> last explanation text
+  explained: new WeakMap(), // item -> last explanation text
+  threads: new WeakMap() // item -> follow-up turns, explanation first
 };
 
 function genaiEl(tag, className, text) {
@@ -2518,13 +2518,9 @@ function genaiOnHelper() {
 // One request at a time: a completion bills STARK credits.
 function setGenAiBusy(busy) {
   genaiState.busy = busy;
-  document.querySelectorAll('.genai-explain-btn, #genaiAskBtn').forEach(btn => {
+  document.querySelectorAll('.genai-explain-btn, .genai-followup-btn').forEach(btn => {
     btn.disabled = busy;
   });
-  const askBtn = document.getElementById('genaiAskBtn');
-  if (askBtn) {
-    askBtn.textContent = busy ? 'Asking GunnyBot...' : 'Ask GunnyBot';
-  }
 }
 
 // The GunnyBot overlay. lib/a11y.js supplies the focus trap, Escape and
@@ -2649,6 +2645,7 @@ function buildGenAiForm() {
 
   // Key (memory only) and model
   const keyBox = genaiEl('div', 'genai-row');
+  keyBox.id = 'genaiKeyBox';
   const modelBox = genaiEl('div', 'genai-row');
   const errorBox = genaiEl('p', 'genai-error hidden');
   errorBox.id = 'genaiError';
@@ -2734,112 +2731,10 @@ function buildGenAiForm() {
   renderKey();
   frag.append(keyBox, modelBox);
 
-  // Question
-  const qLabel = genaiEl('label', '', 'Your question about the results shown');
-  qLabel.htmlFor = 'genaiQuestion';
-  const q = genaiEl('textarea');
-  q.id = 'genaiQuestion';
-  q.rows = 3;
-  q.maxLength = 1000;
-  q.placeholder = 'Example: Which of these covers reserve leave?';
-  const scope = genaiEl('p', 'genai-muted');
-  scope.id = 'genaiScope';
-  const askBtn = genaiButton('Ask GunnyBot', 'genai-btn--primary');
-  askBtn.id = 'genaiAskBtn';
-  askBtn.disabled = genaiState.busy;
-  const answer = genaiEl('div', 'genai-answer hidden');
-  answer.id = 'genaiAnswer';
-  answer.setAttribute('aria-live', 'polite');
-
-  askBtn.addEventListener('click', async () => {
-    if (genaiState.busy) {
-      return;
-    }
-    const question = q.value.trim();
-    if (!question) {
-      return;
-    }
-    if (!G.hasKey()) {
-      showError('Enter your GenAI.mil key first.');
-      return;
-    }
-    const scan = G.scanForSensitiveData(question);
-    if (scan.blocked) {
-      genaiState.confirmedQuestion = null;
-      showError(scan.message);
-      return;
-    }
-    // A health term asks once. A second press on the same text sends it.
-    if (scan.warn && genaiState.confirmedQuestion !== question) {
-      genaiState.confirmedQuestion = question;
-      showError(scan.message);
-      return;
-    }
-    genaiState.confirmedQuestion = null;
-    const items = G.pickAskItems(currentMessages);
-    if (items.length === 0) {
-      showError('There are no results to ask about. Change the tab, date range or search first.');
-      return;
-    }
-    setGenAiBusy(true);
-    showError('');
-    answer.classList.add('hidden');
-    try {
-      const res = await G.chat({
-        apiKey: G.getKey(),
-        model: genaiState.model,
-        messages: G.buildAskMessages(question, items)
-      });
-      if (!res.ok) {
-        showError(res.error);
-        return;
-      }
-      answer.textContent = '';
-      const h = genaiEl('h3', '', 'Answer');
-      h.style.fontSize = '1rem';
-      answer.appendChild(h);
-      answer.appendChild(genaiEl('p', 'genai-answer-text', res.text));
-      answer.appendChild(genaiEl('p', 'genai-muted', 'Answered from these items only. Check the source document before acting.'));
-      const list = genaiEl('ol', 'genai-sources');
-      items.forEach((it, i) => {
-        const li = genaiEl('li');
-        li.value = i + 1;
-        const label = `${it.id || it.type || 'Item'}${it.subject ? ': ' + it.subject : ''}`;
-        const href = genaiSafeHref(it.link);
-        if (href) {
-          const a = genaiEl('a', '', label);
-          a.href = href;
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          li.appendChild(a);
-        } else {
-          li.textContent = label;
-        }
-        list.appendChild(li);
-      });
-      answer.appendChild(list);
-      if (res.requestId) {
-        answer.appendChild(genaiEl('p', 'genai-muted', `Request ID ${res.requestId}`));
-      }
-      answer.classList.remove('hidden');
-    } finally {
-      setGenAiBusy(false);
-    }
-  });
-
-  frag.append(qLabel, q, scope, askBtn, errorBox, answer);
+  const how = genaiEl('p', 'genai-muted',
+    'Press GunnyBot Explain on any card. Then ask follow-up questions in the box under its explanation.');
+  frag.append(how, errorBox);
   return frag;
-}
-
-function updateGenAiScope() {
-  const scope = document.getElementById('genaiScope');
-  if (!scope || !window.NexusGenAI) {
-    return;
-  }
-  const n = window.NexusGenAI.pickAskItems(currentMessages).length;
-  scope.textContent = n === 0
-    ? 'No results are shown right now.'
-    : `Answers use the first ${n} of the ${currentMessages.length} items shown (current tab, date range and search).`;
 }
 
 function renderGenAiPanel() {
@@ -2849,7 +2744,7 @@ function renderGenAiPanel() {
   }
   const wantSetup = !genaiOnHelper();
   const hasSetup = !!body.querySelector('.genai-setup');
-  const hasForm = !!body.querySelector('#genaiQuestion');
+  const hasForm = !!body.querySelector('#genaiKeyBox');
   if (wantSetup && !hasSetup) {
     body.textContent = '';
     body.appendChild(buildGenAiSetup());
@@ -2857,7 +2752,6 @@ function renderGenAiPanel() {
     body.textContent = '';
     body.appendChild(buildGenAiForm());
   }
-  updateGenAiScope();
 }
 
 // Explain: send this card's own text. The result shows in the card's details row.
@@ -2867,6 +2761,93 @@ function createExplainButton(item, detailsRow) {
   btn.disabled = genaiState.busy;
   btn.addEventListener('click', () => explainItem(item, detailsRow, btn));
   return btn;
+}
+
+// Follow-up questions on one explained card. The conversation stays with the
+// card: GunnyBot sees the card text, its explanation and the earlier turns.
+function buildFollowup(item) {
+  const G = window.NexusGenAI;
+  const wrap = genaiEl('div', 'genai-followup');
+  const thread = genaiEl('div', 'genai-thread');
+  thread.setAttribute('aria-live', 'polite');
+  const label = genaiEl('label', '', 'Ask a follow-up about this item');
+  const q = genaiEl('textarea');
+  q.rows = 2;
+  q.maxLength = 1000;
+  q.placeholder = 'Example: Who has to act on this, and by when?';
+  const fieldId = `genaiFollowup${Math.random().toString(36).slice(2, 9)}`;
+  q.id = fieldId;
+  label.htmlFor = fieldId;
+  const err = genaiEl('p', 'genai-error hidden');
+  err.setAttribute('role', 'alert');
+  const showErr = (msg) => {
+    err.textContent = msg || '';
+    err.classList.toggle('hidden', !msg);
+  };
+  let confirmed = null;
+  const ask = genaiButton('Ask GunnyBot', 'genai-btn--primary genai-followup-btn', async () => {
+    if (genaiState.busy) {
+      return;
+    }
+    const question = q.value.trim();
+    if (!question) {
+      return;
+    }
+    if (!G.hasKey()) {
+      showErr('Enter your GenAI.mil key in the GunnyBot window first.');
+      openGenAiPanel('#genaiKeyInput', ask);
+      return;
+    }
+    const scan = G.scanForSensitiveData(question);
+    if (scan.blocked) {
+      confirmed = null;
+      showErr(scan.message);
+      return;
+    }
+    // An SSN or EDIPI pattern asks once. A second press on the same text sends it.
+    if (scan.warn && confirmed !== question) {
+      confirmed = question;
+      showErr(scan.message);
+      return;
+    }
+    confirmed = null;
+    showErr('');
+    const turns = genaiState.threads.get(item) || [];
+    setGenAiBusy(true);
+    ask.textContent = 'Asking GunnyBot...';
+    try {
+      const res = await G.chat({
+        apiKey: G.getKey(),
+        model: genaiState.model,
+        messages: G.buildFollowupMessages(item, turns, question)
+      });
+      if (!res.ok) {
+        showErr(res.error);
+        return;
+      }
+      turns.push({ role: 'user', content: question }, { role: 'assistant', content: res.text });
+      genaiState.threads.set(item, turns);
+      thread.appendChild(genaiEl('p', 'genai-followup-q', `You asked: ${question}`));
+      thread.appendChild(genaiEl('p', 'genai-answer-text', res.text));
+      if (res.requestId) {
+        thread.appendChild(genaiEl('p', 'genai-muted', `Request ID ${res.requestId}.`));
+      }
+      q.value = '';
+    } finally {
+      setGenAiBusy(false);
+      ask.textContent = 'Ask GunnyBot';
+      q.focus();
+    }
+  });
+  ask.disabled = genaiState.busy;
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      ask.click();
+    }
+  });
+  wrap.append(thread, label, q, ask, err);
+  return wrap;
 }
 
 async function explainItem(item, detailsRow, btn) {
@@ -2911,10 +2892,12 @@ async function explainItem(item, detailsRow, btn) {
     box.textContent = '';
     if (res.ok) {
       genaiState.explained.set(item, res.text);
+      genaiState.threads.set(item, [{ role: 'assistant', content: res.text }]);
       box.appendChild(genaiEl('p', 'genai-answer-text', res.text));
       box.appendChild(genaiEl('p', 'genai-muted',
         'Explained from this card\'s text only. Check the source document before acting.' +
         (res.requestId ? ` Request ID ${res.requestId}.` : '')));
+      box.appendChild(buildFollowup(item));
     } else {
       box.appendChild(genaiEl('p', 'genai-error', res.error));
     }
@@ -2952,7 +2935,7 @@ function initGenAi() {
   if (headerBtn) {
     headerBtn.addEventListener('click', () => {
       const G = window.NexusGenAI;
-      const focus = !genaiOnHelper() ? null : (G.hasKey() ? '#genaiQuestion' : '#genaiKeyInput');
+      const focus = genaiOnHelper() && !G.hasKey() ? '#genaiKeyInput' : null;
       openGenAiPanel(focus, headerBtn);
     });
   }
