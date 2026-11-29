@@ -22,3 +22,7 @@ proxy-server/node_modules/
 # Proxy server env and logs
 proxy-server/.env
 proxy-server/logs/
+
+# Python bytecode from host-python tests
+__pycache__/
+*.pyc

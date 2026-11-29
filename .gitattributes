@@ -14,3 +14,9 @@
 *.woff binary
 *.woff2 binary
 *.pdf binary
+
+# The GenAI.mil local helper. The Python script is byte-identical LF everywhere
+# (the served copy in dist/downloads/ is built from it). cmd.exe misreads
+# labels and goto in an LF-only batch file, so .bat files are CRLF.
+*.py text eol=lf
+*.bat text eol=crlf

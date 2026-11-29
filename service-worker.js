@@ -120,6 +120,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // The GenAI.mil local helper's API (http://127.0.0.1:8767/api/*). These are
+  // POSTs and key-bearing GETs: leave them to the network. Going through
+  // cacheFirst would fail the POST (cache.put rejects it, so the caller got
+  // the offline 503) and store authenticated model-list responses.
+  if (url.pathname.startsWith('/api/')) {
+    return;
+  }
+
   // HTML documents use network-first. Cache-first on the document pinned the
   // app to a stale index.html indefinitely: the cached copy referenced an old
   // app.js query string and an old CSP connect-src, so a fresh deploy stayed

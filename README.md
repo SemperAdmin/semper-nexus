@@ -19,11 +19,27 @@ Open the live site in a current browser. No account or CAC is needed. Pick a tab
 
 Some lists (SECNAV, ALNAV, DD forms, DoD issuances, court-martial reports, IGMC checklists) are built into the site as data files refreshed by maintainers rather than fetched when you open it. See [docs/DATA-REFRESH.md](docs/DATA-REFRESH.md).
 
+## Explain and Ask (GenAI.mil)
+
+Two optional features use GenAI.mil, which needs a STARK key:
+
+- **Explain** on a card sends that card's own text and returns a plain-language summary: what it requires, who it applies to, and key dates. It answers only from that text and says when the text is not enough.
+- **Ask about these results** takes the first eight items now shown (your tab, date range and search) as numbered excerpts. Answers cite them as [1], [2]. If the answer is not in them, it says "Not in the current results".
+
+api.genai.mil refuses calls made from a browser, so these features run from a small helper on your own computer. On the cloud.gov site, selecting either feature opens setup steps. In short:
+
+1. Download `semper_nexus_host.py` and `start_semper_nexus_host.bat` into Downloads (both are served at `/downloads/`). Python 3.9 or later is needed, and Anaconda counts.
+2. Double-click the `.bat`, or paste the PowerShell command shown in the setup panel.
+3. A tab opens at `http://127.0.0.1:8767`. Use Semper Nexus in that tab and keep the helper window open.
+
+The helper serves the same site and forwards only `POST /api/v1/chat/completions` and `GET /api/v1/models` to GenAI.mil. The browser keeps saved filters and cached data separately for each address, so those do not carry over to the helper's tab. The key stays in memory and is never saved. Do not enter PII or PHI: GenAI.mil is approved for CUI, not PII/PHI (MARADMIN 018/26). A question that looks like an SSN or a 10-digit ID is blocked, and one with a health term asks you to confirm. Details and tests: [host-python/README.md](host-python/README.md).
+
 ## Privacy and security
 
 - Searching and filtering happen in your browser. Search terms are never sent anywhere.
 - To get around browser cross-origin limits, the app asks a small relay server (the "proxy", hosted on Render at `usmc-directives-proxy.onrender.com`) to fetch public pages for it. The request carries only the address of the public page or feed to retrieve (for example a MARADMIN feed or a directive page) and returns the result. For some feeds the app first tries the official site directly. Public third-party CORS proxies are not used.
 - Because those requests come from your browser, the official sites (marines.mil, navy.mil, travel.dod.mil, comptroller.war.gov) and the proxy host see ordinary request details such as your IP address.
+- Explain and Ask send text to GenAI.mil only when you use them, only through the local helper, and never from the public site. Nothing is sent until you press the button.
 - The Feedback link opens an external form that needs a .mil network.
 - The browser stores cached feed results, your theme, tab and date-filter choice, and a service worker cache of the site files and fetched data. No cookies. The performance library is bundled with the site and only writes to the browser console.
 - The Content Security Policy limits connections to the site itself, the proxy and the official source sites it lists, and blocks scripts, fonts and frames from anywhere else.
@@ -42,7 +58,7 @@ npm run build
 npm run preview
 ```
 
-`npm run lint` and `npm run format` check and fix the code. There is no automated test suite. Scripts that refresh the built-in data files are described in [docs/DATA-REFRESH.md](docs/DATA-REFRESH.md).
+`npm run lint` and `npm run format` check and fix the code. `npm test` runs the Node tests for the GenAI.mil client and checks the helper files; the helper has its own Python tests (see [host-python/README.md](host-python/README.md)). Scripts that refresh the built-in data files are described in [docs/DATA-REFRESH.md](docs/DATA-REFRESH.md).
 
 The proxy is a separate Node.js 20 service in `proxy-server/`; see its [README](proxy-server/README.md).
 
