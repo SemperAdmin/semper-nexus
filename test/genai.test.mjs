@@ -208,7 +208,8 @@ test('Explain prompt carries the card text, trimmed, and the plain-language rule
   const [sys, user] = G.buildExplainMessages(item);
   assert.equal(sys.role, 'system');
   assert.match(sys.content, /plain language for a Marine/);
-  assert.match(sys.content, /only the text between the ITEM markers/);
+  assert.match(sys.content, /Open and read that URL/);
+  assert.match(sys.content, /If you cannot open it, say so/);
   assert.match(sys.content, /not enough/);
   assert.match(sys.content, /check the source document/);
   assert.match(user.content, /Number: MARADMIN 001\/26/);
@@ -250,4 +251,12 @@ test('follow-up keeps the card, its explanation and earlier turns, then asks the
   assert.match(msgs[msgs.length - 1].content, /Follow-up question about this same item: When are applications due\?/);
   const many = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? 'user' : 'assistant', content: 't' + i }));
   assert.equal(G.buildFollowupMessages(item, many, 'q').length, 2 + 12 + 1);
+});
+
+test('Explain passes the official https link early, and drops non-https links', () => {
+  const long = 'x'.repeat(20000);
+  const [, user] = G.buildExplainMessages({ id: 'MARADMIN 574/26', type: 'maradmin', subject: long, link: 'https://www.marines.mil/News/Messages/Messages-Display/Article/1/' });
+  assert.match(user.content, /Full message URL: https:\/\/www\.marines\.mil\/News\/Messages\/Messages-Display\/Article\/1\//);
+  const [, user2] = G.buildExplainMessages({ id: 'X', link: 'javascript:alert(1)' });
+  assert.ok(!/Full message URL/.test(user2.content));
 });
