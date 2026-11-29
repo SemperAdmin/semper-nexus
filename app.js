@@ -200,7 +200,11 @@ const CUSTOM_PROXY_URL = (() => {
   try {
     if (typeof window !== 'undefined') {
       const host = window.location.hostname;
-      if (host === 'localhost' || host === '127.0.0.1') {
+      // The GenAI.mil local helper serves this page on 127.0.0.1:8767 and runs
+      // no feed proxy on :3000, so it keeps the deployed proxy. Any other
+      // loopback origin is a dev server and uses the local proxy.
+      const onHelper = window.location.port === '8767';
+      if ((host === 'localhost' || host === '127.0.0.1') && !onHelper) {
         return local;
       }
     }
@@ -386,6 +390,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initStickyHeader();
   initKeyboardShortcuts();
   initHowToVideos(); // After restoreFilterPreferences, so the chip matches the restored tab
+  initGenAi(); // Ask panel; the per-card Explain buttons are added in renderCompactView
 });
 refreshBtn.addEventListener("click", () => {
   // Warn user about API quota consumption before refreshing
@@ -1809,6 +1814,7 @@ function filterMessages() {
   renderMaradmins(currentMessages);
   updateResultsCount();
   updateTabCounters();
+  updateGenAiScope();
 }
 
 function clearSearch() {
@@ -2285,6 +2291,14 @@ function renderCompactView(arr) {
     `;
     sanitizeInPlace(detailsRow);
 
+    // Explain (GenAI.mil): replaces the empty Action placeholder. Built with
+    // DOM calls after sanitizing, so its listener survives.
+    const actionHost = card.querySelector('.compact-detail-col--action .compact-detail-value');
+    if (actionHost && window.NexusGenAI) {
+      actionHost.textContent = '';
+      actionHost.appendChild(createExplainButton(item, detailsRow));
+    }
+
     container.appendChild(card);
     container.appendChild(detailsRow);
   });
@@ -2459,6 +2473,445 @@ async function toggleDetails(index, message) {
       `;
     }
   }
+}
+
+// ============================================================================
+// GenAI.mil: Explain on a card, Ask over the results shown
+// lib/genai.js holds the logic (key, loopback check, chat adapter, PII screen,
+// prompts). This block is the DOM. Model output is only ever set with
+// textContent, never innerHTML. Off the local helper both features open the
+// setup panel instead, because api.genai.mil refuses browser calls.
+// ============================================================================
+const genaiState = {
+  model: window.NexusGenAI ? window.NexusGenAI.DEFAULT_MODEL : '',
+  models: [],
+  busy: false,
+  confirmedQuestion: null, // health-term question the user has been warned about
+  showError: null,
+  explained: new WeakMap() // item -> last explanation text
+};
+
+function genaiEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) {
+    el.className = className;
+  }
+  if (text !== undefined) {
+    el.textContent = text;
+  }
+  return el;
+}
+
+function genaiButton(label, className, onClick) {
+  const btn = genaiEl('button', `genai-btn ${className || ''}`.trim(), label);
+  btn.type = 'button';
+  if (onClick) {
+    btn.addEventListener('click', onClick);
+  }
+  return btn;
+}
+
+function genaiOnHelper() {
+  return !!(window.NexusGenAI && window.NexusGenAI.loopbackApiBase() !== null);
+}
+
+// One request at a time: a completion bills STARK credits.
+function setGenAiBusy(busy) {
+  genaiState.busy = busy;
+  document.querySelectorAll('.genai-explain-btn, #genaiAskBtn').forEach(btn => {
+    btn.disabled = busy;
+  });
+  const askBtn = document.getElementById('genaiAskBtn');
+  if (askBtn) {
+    askBtn.textContent = busy ? 'Asking GunnyBot...' : 'Ask GunnyBot';
+  }
+}
+
+function openGenAiPanel(focusSelector) {
+  const panel = document.getElementById('genaiAsk');
+  if (!panel) {
+    return;
+  }
+  panel.open = true;
+  renderGenAiPanel();
+  panel.scrollIntoView({ block: 'nearest' });
+  if (focusSelector) {
+    const target = panel.querySelector(focusSelector);
+    if (target) {
+      target.focus();
+    }
+  }
+}
+
+function genaiSafeHref(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '';
+}
+
+function buildGenAiSetup() {
+  const G = window.NexusGenAI;
+  const wrap = genaiEl('section', 'genai-setup');
+  wrap.setAttribute('aria-label', 'Set up GenAI.mil on this computer');
+  const heading = genaiEl('h2', '', 'Set up GunnyBot on this computer');
+  heading.style.fontSize = '1.1rem';
+  wrap.appendChild(heading);
+  wrap.appendChild(genaiEl('p', 'genai-muted',
+    'GenAI.mil only answers through a small helper running on your own computer. You set it up once. ' +
+    'It needs Python 3.9 or later, and Anaconda counts.'));
+
+  const steps = genaiEl('ol');
+
+  // Step 1: the script
+  const s1 = genaiEl('li');
+  s1.appendChild(genaiEl('p', '', 'Download the helper and save it in your Downloads folder.'));
+  const row1 = genaiEl('div', 'genai-row');
+  const dl = genaiEl('a', 'genai-btn', `Download ${G.HOST_SCRIPT_NAME}`);
+  dl.href = G.hostDownloadHref(G.HOST_SCRIPT_NAME);
+  dl.setAttribute('download', G.HOST_SCRIPT_NAME);
+  const nt = genaiEl('a', 'genai-btn', `Open ${G.HOST_SCRIPT_NAME} in a new tab`);
+  nt.href = G.HOST_SCRIPT_PUBLIC_URL;
+  nt.target = '_blank';
+  nt.rel = 'noopener noreferrer';
+  row1.append(dl, nt);
+  s1.appendChild(row1);
+  s1.appendChild(genaiEl('p', 'genai-muted',
+    'If the browser says the file is not commonly downloaded, choose Keep. If the download does not start, ' +
+    `use Open in a new tab, press Ctrl+S, and save it as ${G.HOST_SCRIPT_NAME} in Downloads.`));
+  steps.appendChild(s1);
+
+  // Step 2: the starter
+  const s2 = genaiEl('li');
+  s2.appendChild(genaiEl('p', '',
+    'Download the starter, save it in the same folder, and double-click it. It finds Python, Anaconda included, and starts the helper.'));
+  const bat = genaiEl('a', 'genai-btn', `Download ${G.HOST_LAUNCHER_NAME}`);
+  bat.href = G.hostDownloadHref(G.HOST_LAUNCHER_NAME);
+  bat.setAttribute('download', G.HOST_LAUNCHER_NAME);
+  s2.appendChild(bat);
+  s2.appendChild(genaiEl('p', 'genai-muted', 'If Windows says it protected your PC, choose More info, then Run anyway.'));
+  const adv = genaiEl('details');
+  adv.appendChild(genaiEl('summary', '', 'Advanced: start it from PowerShell instead'));
+  adv.appendChild(genaiEl('p', 'genai-muted', 'Open PowerShell from the Start menu, paste this command, and press Enter.'));
+  const pre = genaiEl('pre', 'genai-launch-command', G.HOST_LAUNCH_COMMAND);
+  pre.setAttribute('aria-label', 'PowerShell command');
+  const copy = genaiButton('Copy command', '', async () => {
+    try {
+      await navigator.clipboard.writeText(G.HOST_LAUNCH_COMMAND);
+      copy.textContent = 'Copied';
+    } catch {
+      // Clipboard refused. The command sits in a selectable box above.
+    }
+  });
+  adv.append(pre, copy);
+  adv.appendChild(genaiEl('p', 'genai-muted', 'Saved the file somewhere else? Change the path at the end of the command.'));
+  s2.appendChild(adv);
+  steps.appendChild(s2);
+
+  // Steps 3 and 4
+  const s3 = genaiEl('li');
+  s3.append('A new tab opens at ', genaiEl('code', '', G.HOST_DEFAULT_ORIGIN), '. Use Semper Nexus in that tab, and use GunnyBot Explain or Ask GunnyBot there.');
+  steps.appendChild(s3);
+  steps.appendChild(genaiEl('li', '', 'Keep the helper window open while you use it. Closing the window stops the helper.'));
+  wrap.appendChild(steps);
+
+  wrap.appendChild(genaiEl('p', 'genai-muted',
+    `The browser keeps saved filters and cached data separately for each address. What you saved in this tab does not appear in the ${G.HOST_DEFAULT_ORIGIN} tab. ` +
+    'If GenAI.mil says your key is locked, open the unlock link it gives and sign in with your CAC.'));
+  return wrap;
+}
+
+function buildGenAiForm() {
+  const G = window.NexusGenAI;
+  const frag = document.createDocumentFragment();
+
+  frag.appendChild(genaiEl('p', 'genai-notice',
+    'Do not enter PII or PHI. GenAI.mil is approved for CUI, not PII/PHI (MARADMIN 018/26).'));
+
+  // Key (memory only) and model
+  const keyBox = genaiEl('div', 'genai-row');
+  const modelBox = genaiEl('div', 'genai-row');
+  const errorBox = genaiEl('p', 'genai-error hidden');
+  errorBox.id = 'genaiError';
+  errorBox.setAttribute('role', 'alert');
+
+  const showError = (msg) => {
+    errorBox.textContent = msg || '';
+    errorBox.classList.toggle('hidden', !msg);
+  };
+  genaiState.showError = showError;
+
+  const renderKey = () => {
+    keyBox.textContent = '';
+    modelBox.textContent = '';
+    if (G.hasKey()) {
+      keyBox.appendChild(genaiEl('span', 'genai-muted', 'Key held in this tab only. Enter it again after a reload.'));
+      keyBox.appendChild(genaiButton('Forget key', '', () => {
+        G.clearKey();
+        genaiState.models = [];
+        genaiState.confirmedQuestion = null;
+        showError('');
+        renderKey();
+      }));
+      const label = genaiEl('label', '', 'Model ');
+      let field;
+      if (genaiState.models.length > 0) {
+        field = genaiEl('select');
+        genaiState.models.forEach(m => {
+          const opt = genaiEl('option', '', m);
+          opt.value = m;
+          field.appendChild(opt);
+        });
+        field.value = genaiState.model;
+      } else {
+        field = genaiEl('input');
+        field.type = 'text';
+        field.value = genaiState.model;
+      }
+      field.id = 'genaiModel';
+      field.addEventListener('change', () => {
+        genaiState.model = field.value.trim() || G.DEFAULT_MODEL;
+      });
+      label.appendChild(field);
+      modelBox.appendChild(label);
+    } else {
+      const input = genaiEl('input');
+      input.type = 'password';
+      input.id = 'genaiKeyInput';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.placeholder = 'Paste your STARK key';
+      input.setAttribute('aria-label', 'GenAI.mil STARK key');
+      const use = genaiButton('Use key', '', async () => {
+        const k = input.value.trim();
+        if (!k) {
+          return;
+        }
+        G.setKey(k);
+        input.value = '';
+        showError('');
+        const res = await G.listModels(k);
+        if (res.ok) {
+          genaiState.models = res.models;
+          if (res.models.length > 0 && res.models.indexOf(genaiState.model) === -1) {
+            genaiState.model = res.models[0];
+          }
+        } else {
+          showError(res.error);
+        }
+        renderKey();
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          use.click();
+        }
+      });
+      keyBox.append(input, use);
+      keyBox.appendChild(genaiEl('span', 'genai-muted',
+        'The key stays in memory. It is never saved to the browser, so enter it again after a reload.'));
+    }
+  };
+  renderKey();
+  frag.append(keyBox, modelBox);
+
+  // Question
+  const qLabel = genaiEl('label', '', 'Your question about the results shown');
+  qLabel.htmlFor = 'genaiQuestion';
+  const q = genaiEl('textarea');
+  q.id = 'genaiQuestion';
+  q.rows = 3;
+  q.maxLength = 1000;
+  q.placeholder = 'Example: Which of these covers reserve leave?';
+  const scope = genaiEl('p', 'genai-muted');
+  scope.id = 'genaiScope';
+  const askBtn = genaiButton('Ask GunnyBot', 'genai-btn--primary');
+  askBtn.id = 'genaiAskBtn';
+  askBtn.disabled = genaiState.busy;
+  const answer = genaiEl('div', 'genai-answer hidden');
+  answer.id = 'genaiAnswer';
+  answer.setAttribute('aria-live', 'polite');
+
+  askBtn.addEventListener('click', async () => {
+    if (genaiState.busy) {
+      return;
+    }
+    const question = q.value.trim();
+    if (!question) {
+      return;
+    }
+    if (!G.hasKey()) {
+      showError('Enter your GenAI.mil key first.');
+      return;
+    }
+    const scan = G.scanForSensitiveData(question);
+    if (scan.blocked) {
+      genaiState.confirmedQuestion = null;
+      showError(scan.message);
+      return;
+    }
+    // A health term asks once. A second press on the same text sends it.
+    if (scan.warn && genaiState.confirmedQuestion !== question) {
+      genaiState.confirmedQuestion = question;
+      showError(scan.message);
+      return;
+    }
+    genaiState.confirmedQuestion = null;
+    const items = G.pickAskItems(currentMessages);
+    if (items.length === 0) {
+      showError('There are no results to ask about. Change the tab, date range or search first.');
+      return;
+    }
+    setGenAiBusy(true);
+    showError('');
+    answer.classList.add('hidden');
+    try {
+      const res = await G.chat({
+        apiKey: G.getKey(),
+        model: genaiState.model,
+        messages: G.buildAskMessages(question, items)
+      });
+      if (!res.ok) {
+        showError(res.error);
+        return;
+      }
+      answer.textContent = '';
+      const h = genaiEl('h3', '', 'Answer');
+      h.style.fontSize = '1rem';
+      answer.appendChild(h);
+      answer.appendChild(genaiEl('p', 'genai-answer-text', res.text));
+      answer.appendChild(genaiEl('p', 'genai-muted', 'Answered from these items only. Check the source document before acting.'));
+      const list = genaiEl('ol', 'genai-sources');
+      items.forEach((it, i) => {
+        const li = genaiEl('li');
+        li.value = i + 1;
+        const label = `${it.id || it.type || 'Item'}${it.subject ? ': ' + it.subject : ''}`;
+        const href = genaiSafeHref(it.link);
+        if (href) {
+          const a = genaiEl('a', '', label);
+          a.href = href;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          li.appendChild(a);
+        } else {
+          li.textContent = label;
+        }
+        list.appendChild(li);
+      });
+      answer.appendChild(list);
+      if (res.requestId) {
+        answer.appendChild(genaiEl('p', 'genai-muted', `Request ID ${res.requestId}`));
+      }
+      answer.classList.remove('hidden');
+    } finally {
+      setGenAiBusy(false);
+    }
+  });
+
+  frag.append(qLabel, q, scope, askBtn, errorBox, answer);
+  return frag;
+}
+
+function updateGenAiScope() {
+  const scope = document.getElementById('genaiScope');
+  if (!scope || !window.NexusGenAI) {
+    return;
+  }
+  const n = window.NexusGenAI.pickAskItems(currentMessages).length;
+  scope.textContent = n === 0
+    ? 'No results are shown right now.'
+    : `Answers use the first ${n} of the ${currentMessages.length} items shown (current tab, date range and search).`;
+}
+
+function renderGenAiPanel() {
+  const body = document.getElementById('genaiAskBody');
+  if (!body || !window.NexusGenAI) {
+    return;
+  }
+  const wantSetup = !genaiOnHelper();
+  const hasSetup = !!body.querySelector('.genai-setup');
+  const hasForm = !!body.querySelector('#genaiQuestion');
+  if (wantSetup && !hasSetup) {
+    body.textContent = '';
+    body.appendChild(buildGenAiSetup());
+  } else if (!wantSetup && !hasForm) {
+    body.textContent = '';
+    body.appendChild(buildGenAiForm());
+  }
+  updateGenAiScope();
+}
+
+// Explain: send this card's own text. The result shows in the card's details row.
+function createExplainButton(item, detailsRow) {
+  const btn = genaiButton('GunnyBot Explain', 'genai-explain-btn');
+  btn.setAttribute('aria-label', `GunnyBot Explain ${item.id || 'this item'}`);
+  btn.disabled = genaiState.busy;
+  btn.addEventListener('click', () => explainItem(item, detailsRow, btn));
+  return btn;
+}
+
+async function explainItem(item, detailsRow, btn) {
+  const G = window.NexusGenAI;
+  if (!G) {
+    return;
+  }
+  if (!genaiOnHelper()) {
+    openGenAiPanel();
+    return;
+  }
+  let box = detailsRow.querySelector('.genai-explain');
+  // A finished explanation toggles open and closed; it is not asked for twice.
+  if (box && genaiState.explained.has(item)) {
+    detailsRow.style.display = detailsRow.style.display === 'block' ? 'none' : 'block';
+    return;
+  }
+  if (!G.hasKey()) {
+    openGenAiPanel('#genaiKeyInput');
+    if (genaiState.showError) {
+      genaiState.showError('Enter your GenAI.mil key, then press GunnyBot Explain again.');
+    }
+    return;
+  }
+  if (genaiState.busy) {
+    return;
+  }
+  if (!box) {
+    box = genaiEl('div', 'genai-explain');
+    box.setAttribute('aria-live', 'polite');
+    detailsRow.querySelector('.compact-details-content').appendChild(box);
+  }
+  box.textContent = 'Explaining...';
+  detailsRow.style.display = 'block';
+  setGenAiBusy(true);
+  try {
+    const res = await G.chat({
+      apiKey: G.getKey(),
+      model: genaiState.model,
+      messages: G.buildExplainMessages(item)
+    });
+    box.textContent = '';
+    if (res.ok) {
+      genaiState.explained.set(item, res.text);
+      box.appendChild(genaiEl('p', 'genai-answer-text', res.text));
+      box.appendChild(genaiEl('p', 'genai-muted',
+        'Explained from this card\'s text only. Check the source document before acting.' +
+        (res.requestId ? ` Request ID ${res.requestId}.` : '')));
+    } else {
+      box.appendChild(genaiEl('p', 'genai-error', res.error));
+    }
+  } finally {
+    setGenAiBusy(false);
+    btn.focus();
+  }
+}
+
+function initGenAi() {
+  const panel = document.getElementById('genaiAsk');
+  if (!panel || !window.NexusGenAI) {
+    return;
+  }
+  panel.addEventListener('toggle', () => {
+    if (panel.open) {
+      renderGenAiPanel();
+    }
+  });
 }
 
 function formatDate(date) {

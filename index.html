@@ -39,7 +39,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="semper-tokens.css?v=4">
-<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="style.css?v=36">
 <link rel="stylesheet" href="ai-improvements.css?v=2">
 <script src="vendor/purify.min.js?v=3.4.17"></script>
 <script src="lib/safe-html.js?v=4"></script>
@@ -114,6 +114,11 @@
   </div>
   <div id="status" class="status" role="status" aria-live="polite">Loading cached data...</div>
   <div id="error" class="error hidden" role="alert" aria-live="assertive"></div>
+  <!-- Ask about the results shown (GenAI.mil, through the local helper). Built by app.js. -->
+  <details id="genaiAsk" class="genai-ask">
+    <summary>Ask GunnyBot about these results (GenAI.mil)</summary>
+    <div id="genaiAskBody" class="genai-ask-body"></div>
+  </details>
   <div id="summaryStats" class="summary-stats hidden"></div>
   <div id="results" class="results" role="tabpanel" aria-label="Message results" tabindex="-1"></div>
 
@@ -163,10 +168,11 @@
 <script src="lib/secnav-data.js"></script>
 <script src="lib/alnav-data.js"></script>
 <script src="lib/how-to-videos.js"></script>
+<script src="lib/genai.js?v=1"></script>
 
 <script src="vendor/web-vitals.iife.js?v=6.2.1"></script>
 
-<script src="app.js?v=45"></script>
+<script src="app.js?v=46"></script>
 
 <!-- Service Worker Registration for PWA -->
 <script src="pwa-init.js"></script>

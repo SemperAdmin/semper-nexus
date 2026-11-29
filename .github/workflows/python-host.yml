@@ -1,0 +1,80 @@
+# Tests for the standard-library Python host in host-python/.
+#
+# Windows is in the matrix because the target is a Windows workstation:
+# path handling, the certificate store, and socket behaviour differ there.
+name: Python host
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'host-python/**'
+      - 'lib/genai.js'
+      - 'test/**'
+      - 'vite.config.js'
+      - '.github/workflows/python-host.yml'
+  pull_request:
+    paths:
+      - 'host-python/**'
+      - 'lib/genai.js'
+      - 'test/**'
+      - 'vite.config.js'
+      - '.github/workflows/python-host.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-24.04, not -latest: the -latest image (26.04) carries no
+        # Python older than 3.10, and 3.9 is the floor this host supports.
+        os: [ubuntu-24.04, windows-latest]
+        python: ['3.9', '3.13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      # The TLS tests make a throwaway certificate with openssl. Fail here,
+      # rather than let them skip, if a runner image ever drops it.
+      - name: openssl present
+        run: openssl version
+
+      - name: Compile
+        run: python -I -m py_compile host-python/semper_nexus_host.py
+
+      - name: Unit and integration tests
+        run: python -I -m unittest discover -v -s host-python -p "test_*.py"
+
+  # The page serves the helper from dist/downloads/. Build the site and hold
+  # that copy, byte for byte, to the tested source.
+  served-copy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build for the route root
+        run: npx vite build --base=/
+
+      - name: Served helper matches the tested source
+        run: |
+          cmp host-python/semper_nexus_host.py dist/downloads/semper_nexus_host.py
+          cmp host-python/start_semper_nexus_host.bat dist/downloads/start_semper_nexus_host.bat
+
+      - name: Node tests
+        run: npm test
