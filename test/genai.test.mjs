@@ -33,13 +33,13 @@ test.beforeEach(() => {
   G.clearKey();
 });
 
-test('PII screen blocks an SSN and a 10-digit EDIPI', () => {
+test('PII GenAI.mil is authorized for, such as an SSN or DoD ID number, is sent', () => {
   for (const text of ['my ssn is 123-45-6789', 'ssn 123456789', 'EDIPI 1234567890 asked']) {
     const r = G.scanForSensitiveData(text);
-    assert.equal(r.blocked, true, text);
-    assert.match(r.message, /^Not sent\./);
-    assert.match(r.message, /MARADMIN 018\/26/);
+    assert.deepEqual([r.blocked, r.warn, r.message], [false, false, ''], text);
   }
+  assert.match(G.PHI_RULE, /CUI and PII/);
+  assert.match(G.PHI_RULE, /not authorized for PHI/);
 });
 
 test('PII screen warns once on a health term and passes a clean question', () => {
@@ -47,6 +47,7 @@ test('PII screen warns once on a health term and passes a clean question', () =>
   assert.equal(warn.blocked, false);
   assert.equal(warn.warn, true);
   assert.match(warn.message, /Press Ask again to send it/);
+  assert.match(warn.message, /not authorized for PHI/);
   const clean = G.scanForSensitiveData('Which of these covers reserve leave?');
   assert.deepEqual([clean.blocked, clean.warn, clean.message], [false, false, '']);
 });

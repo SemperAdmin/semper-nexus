@@ -21,7 +21,7 @@ The page itself is fetched from `nexus.app.cloud.gov` through the same proxy, an
 
 The browser keeps saved filters and cached data separately for each address. What you saved at the cloud.gov address does not show in the helper's tab.
 
-Do not enter PII or PHI. GenAI.mil is approved for CUI, not PII or PHI (MARADMIN 018/26). Ask blocks a question that looks like an SSN or a 10-digit ID before it is sent, and asks once more before sending one that has a health term.
+GenAI.mil is authorized for CUI and PII, including names, SSNs and DoD ID numbers. It is not authorized for PHI. Do not enter PHI. Ask GunnyBot asks once more before sending a question that has a health term.
 
 ## Outbound routes
 

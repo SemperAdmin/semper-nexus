@@ -2623,7 +2623,7 @@ function buildGenAiForm() {
   const frag = document.createDocumentFragment();
 
   frag.appendChild(genaiEl('p', 'genai-notice',
-    'Do not enter PII or PHI. GenAI.mil is approved for CUI, not PII/PHI (MARADMIN 018/26).'));
+    'GenAI.mil is authorized for CUI and PII, including names, SSNs and DoD ID numbers. Do not enter PHI (protected health information).'));
 
   // Key (memory only) and model
   const keyBox = genaiEl('div', 'genai-row');
