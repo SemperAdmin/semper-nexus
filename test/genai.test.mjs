@@ -33,22 +33,28 @@ test.beforeEach(() => {
   G.clearKey();
 });
 
-test('PII screen blocks an SSN and a 10-digit EDIPI', () => {
-  for (const text of ['my ssn is 123-45-6789', 'ssn 123456789', 'EDIPI 1234567890 asked']) {
+test('screen asks, never blocks, on SSN and EDIPI patterns (SemperScribe baseline)', () => {
+  for (const [text, finding] of [
+    ['my ssn is 123-45-6789', 'Possible SSN detected'],
+    ['ssn 123 45 6789', 'Possible SSN detected'],
+    ['ssn 123456789', 'Possible SSN (nine digits, unseparated)'],
+    ['EDIPI 1234567890 asked', 'Possible EDIPI detected']
+  ]) {
     const r = G.scanForSensitiveData(text);
-    assert.equal(r.blocked, true, text);
-    assert.match(r.message, /^Not sent\./);
-    assert.match(r.message, /MARADMIN 018\/26/);
+    assert.equal(r.blocked, false, text);
+    assert.equal(r.warn, true, text);
+    assert.ok(r.findings.includes(finding), text);
+    assert.match(r.message, /press Ask again to send anyway/);
   }
+  assert.match(G.DATA_RULE, /CUI and PII/);
+  assert.match(G.DATA_RULE, /not authorized for PHI/);
 });
 
-test('PII screen warns once on a health term and passes a clean question', () => {
-  const warn = G.scanForSensitiveData('What does the MARADMIN say about medical separation?');
-  assert.equal(warn.blocked, false);
-  assert.equal(warn.warn, true);
-  assert.match(warn.message, /Press Ask again to send it/);
-  const clean = G.scanForSensitiveData('Which of these covers reserve leave?');
-  assert.deepEqual([clean.blocked, clean.warn, clean.message], [false, false, '']);
+test('screen does not check health keywords and passes a clean question', () => {
+  for (const text of ['What does the MARADMIN say about medical separation?', 'Branch Health Clinic hours', 'Which of these covers reserve leave?']) {
+    const r = G.scanForSensitiveData(text);
+    assert.deepEqual([r.blocked, r.warn, r.message], [false, false, ''], text);
+  }
 });
 
 test('unlock link is trusted only on https://genai.mil/stark/ with no fragment', () => {
