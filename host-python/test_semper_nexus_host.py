@@ -220,6 +220,14 @@ class Explain401Tests(unittest.TestCase):
               b're-enable your key","param":null,"code":null,"unlock_url":'
               b'"https://genai.mil/stark/user-ui/unlock/9a6aca68-5668-4e56-bf9f-e0e32cd7b927"}}')
 
+    def test_tls_eof_is_explained(self):
+        for err in (ssl.SSLEOFError(8, "EOF occurred in violation of protocol (_ssl.c:2406)"),
+                    ConnectionResetError(10054, "reset")):
+            msg = h.explain_failure(err)
+            self.assertIn("closed before it finished", msg)
+            self.assertIn("government network", msg)
+            self.assertNotIn("Could not connect:", msg)
+
     def test_locked_key_gives_unlock_link(self):
         got = h.explain_401(self.LOCKED)
         for want in ("locked", "CAC", "https://genai.mil/stark/user-ui/unlock/9a6aca68-5668-4e56-bf9f-e0e32cd7b927"):
