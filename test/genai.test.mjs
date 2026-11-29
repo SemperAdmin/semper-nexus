@@ -230,3 +230,7 @@ test('Ask prompt numbers the top 8 items as excerpts and demands citations', () 
   assert.ok(!sys.content.includes('ID 9'));
   assert.equal(G.pickAskItems(items).length, 8);
 });
+
+test('answers are shown as plain text: Markdown markers are stripped, citations kept', () => {
+  assert.equal(G.toPlainText('### **MCO 1610.7B Verification Flags**\n1. **Sentence Fragment (Grammar/Clarity):**\n   * *Draft:* *"In mission accomplishment, MRO results achieved."*\n   * *Issue:* Lacks an active verb.\n\n---\n\n* The phrase *"during the reporting period"* appears twice. See [the order](https://example.mil/x) and cite [2].\nUse `snake_case_name` as is.'), 'MCO 1610.7B Verification Flags\n1. Sentence Fragment (Grammar/Clarity):\n   - Draft: "In mission accomplishment, MRO results achieved."\n   - Issue: Lacks an active verb.\n\n- The phrase "during the reporting period" appears twice. See the order (https://example.mil/x) and cite [2].\nUse snake_case_name as is.');
+});
