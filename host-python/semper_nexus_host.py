@@ -420,6 +420,19 @@ def explain_failure(err: BaseException) -> str:
     return prefix + "Could not connect: " + text
 
 
+def mirror_cacheable(path: str, ctype: str) -> bool:
+    """Keep only files whose name changes when their content does: hashed
+    build output (/assets/, /_next/static/) and ?v= versioned files. Pages,
+    the service worker and other fixed names are fetched each time, so a
+    helper left running across a deploy never serves a stale page."""
+    if ctype.lower().startswith("text/html"):
+        return False
+    parts = urllib.parse.urlsplit(path)
+    if "/assets/" in parts.path or parts.path.startswith("/_next/static/"):
+        return True
+    return any(q.startswith("v=") for q in parts.query.split("&"))
+
+
 # --------------------------------------------------------------------------
 # HTTP server
 
@@ -667,7 +680,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if loc.hostname in (None, srv.site_host):
                 # Keep the redirect on this origin.
                 out.append(("Location", urllib.parse.urlunsplit(("", "", loc.path or "/", loc.query, ""))))
-        if status == 200:
+        if status == 200 and mirror_cacheable(self.path, ctype):
             with srv.cache_lock:
                 if srv.mirror_cache_bytes + len(data) <= MAX_MIRROR_CACHE:
                     srv.mirror_cache[key] = (ctype, data)
