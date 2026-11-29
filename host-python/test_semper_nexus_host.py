@@ -346,9 +346,14 @@ class HostTests(unittest.TestCase):
         srv = self.host("none", b.port)
         c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
         c.request("POST", "/api/v1/chat/completions", body=b'{"x":1}', headers={"Content-Type": "application/json"})
-        r = c.getresponse()
-        r.read()
-        self.assertEqual(r.status, 401)
+        try:
+            r = c.getresponse()
+            r.read()
+            self.assertEqual(r.status, 401)
+        except (ConnectionAbortedError, ConnectionResetError, http.client.RemoteDisconnected):
+            # Windows can reset the socket before the 401 is read, because the
+            # refusal closes with the body unread. test_gate covers the 401.
+            c.close()
         # http.client reconnects when the server closed; the next request
         # must parse cleanly and reach the gateway once.
         c.request("POST", "/api/v1/chat/completions", body=b"{}",

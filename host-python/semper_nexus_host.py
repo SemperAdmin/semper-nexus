@@ -50,13 +50,12 @@ SECURITY MODEL
       next one.
 """
 
-from __future__ import annotations
-
 import sys
 
 # Run as a script, Python puts this file's folder (often Downloads) first
 # on sys.path, so a planted json.py or ssl.py there would load in place of
-# the standard library. Drop that entry before any other import. The
+# the standard library. Drop that entry before any other import (there
+# is deliberately no __future__ import, which would load first). The
 # starters also pass -I (isolated mode), which already leaves it out.
 if __name__ == "__main__" and not sys.flags.isolated and sys.path:
     del sys.path[0]
