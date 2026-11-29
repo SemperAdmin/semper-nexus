@@ -3389,17 +3389,11 @@ textarea:focus-visible,
 }
 
 /* ---- GenAI.mil: Explain on a card, Ask over the results (lib/genai.js) ---- */
-.genai-ask {
-  margin: var(--space-3, 12px) 0;
-  border: 1px solid var(--color-border, #ddd3b5);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--color-bg-elev, #fff);
-  color: var(--color-foreground, #1a1610);
-}
-.genai-ask > summary {
-  cursor: pointer;
-  padding: var(--space-3, 12px) var(--space-4, 16px);
-  font-weight: 600;
+/* The GunnyBot overlay reuses the feedback-modal frame; this sizes it. */
+.genai-modal-content {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
 }
 .genai-ask-body {
   padding: 0 var(--space-4, 16px) var(--space-4, 16px);
@@ -3524,7 +3518,7 @@ textarea:focus-visible,
   background: var(--color-bg-elev, #fff);
 }
 @media print {
-  .genai-ask,
+  #genaiAsk,
   .genai-explain-btn,
   .genai-explain {
     display: none !important;

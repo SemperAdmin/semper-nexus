@@ -2527,19 +2527,41 @@ function setGenAiBusy(busy) {
   }
 }
 
-function openGenAiPanel(focusSelector) {
+// The GunnyBot overlay. lib/a11y.js supplies the focus trap, Escape and
+// focus restore; without it the overlay still opens and closes.
+let genaiTrap = null;
+
+function openGenAiPanel(focusSelector, opener) {
   const panel = document.getElementById('genaiAsk');
   if (!panel) {
     return;
   }
-  panel.open = true;
   renderGenAiPanel();
-  panel.scrollIntoView({ block: 'nearest' });
-  if (focusSelector) {
-    const target = panel.querySelector(focusSelector);
-    if (target) {
-      target.focus();
+  panel.classList.remove('hidden');
+  if (window.NexusA11y && typeof window.NexusA11y.trapModal === 'function') {
+    genaiTrap = window.NexusA11y.trapModal(panel, opener || document.activeElement);
+  }
+  const target = focusSelector ? panel.querySelector(focusSelector) : null;
+  if (target) {
+    // After the trap's own deferred focus on the first control.
+    setTimeout(() => target.focus(), 10);
+  } else if (!genaiTrap) {
+    const close = document.getElementById('closeGenAiModal');
+    if (close) {
+      close.focus();
     }
+  }
+}
+
+function closeGenAiPanel() {
+  const panel = document.getElementById('genaiAsk');
+  if (genaiTrap) {
+    genaiTrap.close();
+    genaiTrap = null;
+    return;
+  }
+  if (panel) {
+    panel.classList.add('hidden');
   }
 }
 
@@ -2907,24 +2929,72 @@ function initGenAi() {
   if (!panel || !window.NexusGenAI) {
     return;
   }
-  panel.addEventListener('toggle', () => {
-    if (panel.open) {
-      renderGenAiPanel();
+  const closeBtn = document.getElementById('closeGenAiModal');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', closeGenAiPanel);
+  }
+  // Close on a click on the backdrop, outside the overlay content.
+  panel.addEventListener('click', (e) => {
+    if (e.target === panel) {
+      closeGenAiPanel();
     }
   });
-  // Header button: open the GunnyBot panel where it sits under the tabs. Off
-  // the helper it shows the setup steps. On the helper it lands on the key
-  // field, or on the question box once a key is held.
+  // Escape when the focus trap is unavailable (the trap handles it itself).
+  panel.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !genaiTrap) {
+      closeGenAiPanel();
+    }
+  });
+  // Header button: open the overlay. Off the helper it shows the setup steps.
+  // On the helper it lands on the key field, or on the question box once a
+  // key is held.
   const headerBtn = document.getElementById('gunnyBotBtn');
   if (headerBtn) {
     headerBtn.addEventListener('click', () => {
       const G = window.NexusGenAI;
       const focus = !genaiOnHelper() ? null : (G.hasKey() ? '#genaiQuestion' : '#genaiKeyInput');
-      openGenAiPanel(focus);
-      panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      openGenAiPanel(focus, headerBtn);
     });
   }
 }
+
+// Self-repair for a stale offline cache. If the page loaded but its built
+// stylesheet did not (an old service worker can serve a page whose hashed
+// CSS no longer exists), unregister the service worker, clear its caches and
+// reload once. A session flag stops a reload loop.
+function repairMissingStyles() {
+  const builtSheets = Array.prototype.filter.call(document.styleSheets, (s) => s.href && /\/assets\/[^/]+\.css(\?|$)/.test(s.href));
+  const loaded = builtSheets.some((s) => {
+    try {
+      return s.cssRules && s.cssRules.length > 0;
+    } catch (_) {
+      return false;
+    }
+  });
+  const expected = document.querySelector('link[rel="stylesheet"][href*="/assets/"]');
+  if (!expected || loaded) {
+    return;
+  }
+  let tried;
+  try {
+    tried = sessionStorage.getItem('nexus-style-repair') === '1';
+    sessionStorage.setItem('nexus-style-repair', '1');
+  } catch (_) {
+    tried = true; // No session storage: do not risk a reload loop.
+  }
+  if (tried) {
+    return;
+  }
+  const work = [];
+  if ('serviceWorker' in navigator) {
+    work.push(navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.map((r) => r.unregister()))));
+  }
+  if (window.caches && caches.keys) {
+    work.push(caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))));
+  }
+  Promise.all(work).catch(() => {}).then(() => window.location.reload());
+}
+window.addEventListener('load', repairMissingStyles);
 
 function formatDate(date) {
   const options = { year: 'numeric', month: 'short', day: 'numeric' };
