@@ -32,7 +32,7 @@ api.genai.mil refuses calls made from a browser, so these features run from a sm
 2. Double-click the `.bat`, or paste the PowerShell command shown in the setup panel.
 3. A tab opens at `http://127.0.0.1:8767`. Use Semper Nexus in that tab and keep the helper window open.
 
-The helper serves the same site and forwards only `POST /api/v1/chat/completions` and `GET /api/v1/models` to GenAI.mil. The browser keeps saved filters and cached data separately for each address, so those do not carry over to the helper's tab. The key stays in memory and is never saved. GenAI.mil is authorized for CUI and PII, including names, SSNs and DoD ID numbers. It is not authorized for PHI, so a question with a health term asks you to confirm once. Details and tests: [host-python/README.md](host-python/README.md).
+The helper serves the same site and forwards only `POST /api/v1/chat/completions` and `GET /api/v1/models` to GenAI.mil. The browser keeps saved filters and cached data separately for each address, so those do not carry over to the helper's tab. The key stays in memory and is never saved. GenAI.mil is authorized for CUI and PII, including names, SSNs and DoD ID numbers. It is not authorized for PHI, so do not enter PHI. Before sending text that looks like an SSN or EDIPI, the page asks you to confirm, as SemperScribe does. You are responsible for what you submit. Details and tests: [host-python/README.md](host-python/README.md).
 
 ## Privacy and security
 

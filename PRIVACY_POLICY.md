@@ -90,7 +90,7 @@ GunnyBot Explain and Ask GunnyBot work **only** when you run the local helper on
 When you press GunnyBot Explain, the App sends that directive's own text. When you press Ask GunnyBot, it sends your question and the top results from your current search. Your GenAI.mil key goes with each request to the helper, which forwards it to GenAI.mil and returns the answer.
 
 - Your key stays in page memory only. The helper stores and logs nothing.
-- A question with a health term needs a second press to send.
+- Before sending text that looks like an SSN or EDIPI, the page asks you to confirm, as SemperScribe does. You are responsible for what you submit.
 - GenAI.mil processes the text under its own terms. GenAI.mil is authorized for CUI and PII, including names, SSNs and DoD ID numbers. It is not authorized for PHI. Do not enter protected health information.
 
 ---

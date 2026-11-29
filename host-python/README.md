@@ -21,7 +21,7 @@ The page itself is fetched from `nexus.app.cloud.gov` through the same proxy, an
 
 The browser keeps saved filters and cached data separately for each address. What you saved at the cloud.gov address does not show in the helper's tab.
 
-GenAI.mil is authorized for CUI and PII, including names, SSNs and DoD ID numbers. It is not authorized for PHI. Do not enter PHI. Ask GunnyBot asks once more before sending a question that has a health term.
+GenAI.mil is authorized for CUI and PII, including names, SSNs and DoD ID numbers. It is not authorized for PHI. Do not enter PHI. Before sending text that looks like an SSN or EDIPI, the page asks you to confirm, as SemperScribe does. You are responsible for what you submit.
 
 ## Outbound routes
 
