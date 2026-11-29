@@ -410,6 +410,13 @@ def explain_failure(err: BaseException) -> str:
         return prefix + "The name did not resolve. Confirm you are on the government network."
     if isinstance(cause, (socket.timeout, TimeoutError)):
         return prefix + "No answer within the timeout. Confirm you are on the government network."
+    if (isinstance(cause, (ssl.SSLEOFError, ssl.SSLZeroReturnError, ConnectionResetError, ConnectionAbortedError))
+            or "EOF occurred in violation of protocol" in text or "UNEXPECTED_EOF" in text):
+        return prefix + (
+            "The secure connection to GenAI.mil was closed before it finished. GenAI.mil only "
+            "answers on the government network, so this usually means this computer is off it, or a "
+            "proxy or firewall cut the connection. Connect to the government network (or VPN) and try again."
+        )
     return prefix + "Could not connect: " + text
 
 
