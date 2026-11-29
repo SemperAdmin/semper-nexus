@@ -1,5 +1,5 @@
 @echo off
-rem Starts the Semper Nexus local host (semper_nexus_host.py) for Explain and Ask.
+rem Starts the Semper Nexus local host (semper_nexus_host.py) for GunnyBot Explain and Ask GunnyBot.
 rem
 rem Double-click this file. It looks for semper_nexus_host.py next to this
 rem file, then in your Downloads folder, finds Python (Anaconda included),

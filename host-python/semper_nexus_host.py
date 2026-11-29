@@ -3,7 +3,7 @@
 
 WHAT IT DOES
     Serves the Semper Nexus page on http://127.0.0.1:<port> and forwards
-    the page's Explain and Ask /api/* calls to https://api.genai.mil. The page
+    the page's GunnyBot Explain and Ask GunnyBot /api/* calls to https://api.genai.mil. The page
     and the API share one origin, so the browser runs no CORS check, sends no
     preflight and shows no local-network prompt. The page detects the helper
     on its own when it comes from this host. Nothing to type but the key.

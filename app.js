@@ -2523,7 +2523,7 @@ function setGenAiBusy(busy) {
   });
   const askBtn = document.getElementById('genaiAskBtn');
   if (askBtn) {
-    askBtn.textContent = busy ? 'Asking...' : 'Ask';
+    askBtn.textContent = busy ? 'Asking GunnyBot...' : 'Ask GunnyBot';
   }
 }
 
@@ -2551,7 +2551,7 @@ function buildGenAiSetup() {
   const G = window.NexusGenAI;
   const wrap = genaiEl('section', 'genai-setup');
   wrap.setAttribute('aria-label', 'Set up GenAI.mil on this computer');
-  const heading = genaiEl('h2', '', 'Set up Explain and Ask on this computer');
+  const heading = genaiEl('h2', '', 'Set up GunnyBot on this computer');
   heading.style.fontSize = '1.1rem';
   wrap.appendChild(heading);
   wrap.appendChild(genaiEl('p', 'genai-muted',
@@ -2607,7 +2607,7 @@ function buildGenAiSetup() {
 
   // Steps 3 and 4
   const s3 = genaiEl('li');
-  s3.append('A new tab opens at ', genaiEl('code', '', G.HOST_DEFAULT_ORIGIN), '. Use Semper Nexus in that tab, and use Explain or Ask there.');
+  s3.append('A new tab opens at ', genaiEl('code', '', G.HOST_DEFAULT_ORIGIN), '. Use Semper Nexus in that tab, and use GunnyBot Explain or Ask GunnyBot there.');
   steps.appendChild(s3);
   steps.appendChild(genaiEl('li', '', 'Keep the helper window open while you use it. Closing the window stops the helper.'));
   wrap.appendChild(steps);
@@ -2722,7 +2722,7 @@ function buildGenAiForm() {
   q.placeholder = 'Example: Which of these covers reserve leave?';
   const scope = genaiEl('p', 'genai-muted');
   scope.id = 'genaiScope';
-  const askBtn = genaiButton('Ask', 'genai-btn--primary');
+  const askBtn = genaiButton('Ask GunnyBot', 'genai-btn--primary');
   askBtn.id = 'genaiAskBtn';
   askBtn.disabled = genaiState.busy;
   const answer = genaiEl('div', 'genai-answer hidden');
@@ -2840,8 +2840,8 @@ function renderGenAiPanel() {
 
 // Explain: send this card's own text. The result shows in the card's details row.
 function createExplainButton(item, detailsRow) {
-  const btn = genaiButton('Explain', 'genai-explain-btn');
-  btn.setAttribute('aria-label', `Explain ${item.id || 'this item'} with GenAI.mil`);
+  const btn = genaiButton('GunnyBot Explain', 'genai-explain-btn');
+  btn.setAttribute('aria-label', `GunnyBot Explain ${item.id || 'this item'}`);
   btn.disabled = genaiState.busy;
   btn.addEventListener('click', () => explainItem(item, detailsRow, btn));
   return btn;
@@ -2865,7 +2865,7 @@ async function explainItem(item, detailsRow, btn) {
   if (!G.hasKey()) {
     openGenAiPanel('#genaiKeyInput');
     if (genaiState.showError) {
-      genaiState.showError('Enter your GenAI.mil key, then press Explain again.');
+      genaiState.showError('Enter your GenAI.mil key, then press GunnyBot Explain again.');
     }
     return;
   }

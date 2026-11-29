@@ -2,11 +2,11 @@
 
 One file, `semper_nexus_host.py`. It uses only Python's standard library, so it needs nothing installed beyond Python 3.9 or later.
 
-It serves Semper Nexus on `http://127.0.0.1:8767` and forwards the page's Explain and Ask calls to `https://api.genai.mil`. The page and the API share one address. That means the browser does no cross-site (CORS) check, and the page finds the helper by itself. GenAI.mil refuses calls made straight from a browser, which is why the helper exists.
+It serves Semper Nexus on `http://127.0.0.1:8767` and forwards the page's GunnyBot Explain and Ask GunnyBot calls to `https://api.genai.mil`. The page and the API share one address. That means the browser does no cross-site (CORS) check, and the page finds the helper by itself. GenAI.mil refuses calls made straight from a browser, which is why the helper exists.
 
 ## Run it on a Marine Corps network (MCEN) workstation
 
-1. In Semper Nexus, select Explain on a card or open Ask about these results. The setup panel offers `semper_nexus_host.py` and `start_semper_nexus_host.bat`. Save both in your Downloads folder.
+1. In Semper Nexus, select GunnyBot Explain on a card or open Ask GunnyBot about these results. The setup panel offers `semper_nexus_host.py` and `start_semper_nexus_host.bat`. Save both in your Downloads folder.
 2. Double-click `start_semper_nexus_host.bat`. It finds Python, Anaconda included, and starts the helper.
    Or, in PowerShell, in the folder where you saved the script, run:
    ```powershell

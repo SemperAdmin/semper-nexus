@@ -83,11 +83,11 @@ Browsers cannot read most government feeds directly from another site, so the Ap
 
 The public third-party CORS relays the App used in the past are no longer used.
 
-### 5.1 Optional Explain and Ask (GenAI.mil), Local Helper Only
+### 5.1 Optional GunnyBot GunnyBot Explain and Ask GunnyBot GunnyBot (GenAI.mil), Local Helper Only
 
-Explain and Ask work **only** when you run the local helper on your own computer and open the App at `http://127.0.0.1:8767`. The cloud.gov and GitHub Pages copies never send anything to GenAI.mil.
+GunnyBot Explain and Ask GunnyBot work **only** when you run the local helper on your own computer and open the App at `http://127.0.0.1:8767`. The cloud.gov and GitHub Pages copies never send anything to GenAI.mil.
 
-When you press Explain, the App sends that directive's own text. When you press Ask, it sends your question and the top results from your current search. Your GenAI.mil key goes with each request to the helper, which forwards it to GenAI.mil and returns the answer.
+When you press GunnyBot Explain, the App sends that directive's own text. When you press Ask GunnyBot, it sends your question and the top results from your current search. Your GenAI.mil key goes with each request to the helper, which forwards it to GenAI.mil and returns the answer.
 
 - Your key stays in page memory only. The helper stores and logs nothing.
 - A question with text shaped like an SSN or EDIPI is blocked. Health terms need a second press to send.
@@ -142,7 +142,7 @@ You have the following rights under GDPR, CCPA, and similar privacy laws:
 
 - All data is stored locally on your device using browser APIs
 - Data is not encrypted (browser-level security applies)
-- Apart from fetching public feeds through the proxy described in section 5 (over HTTPS), and the opt-in Explain and Ask in section 5.1, the App transmits no data
+- Apart from fetching public feeds through the proxy described in section 5 (over HTTPS), and the opt-in GunnyBot GunnyBot Explain and Ask GunnyBot GunnyBot in section 5.1, the App transmits no data
 - The App does not use authentication; no login credentials are required
 
 ---
@@ -153,7 +153,7 @@ You have the following rights under GDPR, CCPA, and similar privacy laws:
 |---------|---------|-------------|
 | Semper Admin feed proxy (hosted on Render) | Fetch public feeds and pages | Address of the public page or feed; standard connection data |
 | Hosting platforms (cloud.gov, GitHub Pages) | Serve the App | Standard access logs (see 2.4) |
-| GenAI.mil, opt-in, local helper only (see 5.1) | Explain and Ask | Directive text, your question, search results; your key |
+| GenAI.mil, opt-in, local helper only (see 5.1) | GunnyBot Explain, Ask GunnyBot | Directive text, your question, search results; your key |
 | Government sources | Message content | None (read-only) |
 
 ---

@@ -19,7 +19,7 @@ Open the live site in a current browser. No account or CAC is needed. Pick a tab
 
 Some lists (SECNAV, ALNAV, DD forms, DoD issuances, court-martial reports, IGMC checklists) are built into the site as data files refreshed by maintainers rather than fetched when you open it. See [docs/DATA-REFRESH.md](docs/DATA-REFRESH.md).
 
-## Explain and Ask (GenAI.mil)
+## GunnyBot GunnyBot Explain and Ask GunnyBot GunnyBot (GenAI.mil)
 
 Two optional features use GenAI.mil, which needs a STARK key:
 
@@ -39,7 +39,7 @@ The helper serves the same site and forwards only `POST /api/v1/chat/completions
 - Searching and filtering happen in your browser. Search terms are never sent anywhere.
 - To get around browser cross-origin limits, the app asks a small relay server (the "proxy", hosted on Render at `usmc-directives-proxy.onrender.com`) to fetch public pages for it. The request carries only the address of the public page or feed to retrieve (for example a MARADMIN feed or a directive page) and returns the result. For some feeds the app first tries the official site directly. Public third-party CORS proxies are not used.
 - Because those requests come from your browser, the official sites (marines.mil, navy.mil, travel.dod.mil, comptroller.war.gov) and the proxy host see ordinary request details such as your IP address.
-- Explain and Ask send text to GenAI.mil only when you use them, only through the local helper, and never from the public site. Nothing is sent until you press the button.
+- GunnyBot Explain and Ask GunnyBot send text to GenAI.mil only when you use them, only through the local helper, and never from the public site. Nothing is sent until you press the button.
 - The Feedback link opens an external form that needs a .mil network.
 - The browser stores cached feed results, your theme, tab and date-filter choice, and a service worker cache of the site files and fetched data. No cookies. The performance library is bundled with the site and only writes to the browser console.
 - The Content Security Policy limits connections to the site itself, the proxy and the official source sites it lists, and blocks scripts, fonts and frames from anywhere else.
