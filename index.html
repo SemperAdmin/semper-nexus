@@ -66,7 +66,7 @@
     <button id="refreshBtn" aria-label="Refresh data from server"><span class="icon-wrapper" data-icon="arrows-rotate"></span> Refresh</button>
     <button id="themeToggle" aria-label="Toggle dark mode"><span class="icon-wrapper" data-icon="moon"></span> Dark Mode</button>
     <button id="howToBtn" aria-haspopup="dialog" aria-controls="howToModal"><span class="icon-wrapper" data-icon="circle-play"></span> How-To</button>
-    <button id="gunnyBotBtn" aria-controls="genaiAsk" aria-label="GunnyBot: setup steps, key and questions (GenAI.mil)"><span class="icon-wrapper" data-icon="bot"></span> GunnyBot</button>
+    <button id="gunnyBotBtn" aria-haspopup="dialog" aria-controls="genaiAsk" aria-label="GunnyBot: setup steps, key and questions (GenAI.mil)"><span class="icon-wrapper" data-icon="bot"></span> GunnyBot</button>
     <a id="feedbackLink" class="control-link" href="https://forms.osi.apps.mil/r/k5QWzJDL9P" target="_blank" rel="noopener noreferrer" aria-label="Open the feedback form in a new tab"><span class="icon-wrapper" data-icon="message-square"></span> Feedback</a>
   </div>
 </header>
@@ -115,11 +115,6 @@
   </div>
   <div id="status" class="status" role="status" aria-live="polite">Loading cached data...</div>
   <div id="error" class="error hidden" role="alert" aria-live="assertive"></div>
-  <!-- Ask about the results shown (GenAI.mil, through the local helper). Built by app.js. -->
-  <details id="genaiAsk" class="genai-ask">
-    <summary>Ask GunnyBot about these results (GenAI.mil)</summary>
-    <div id="genaiAskBody" class="genai-ask-body"></div>
-  </details>
   <div id="summaryStats" class="summary-stats hidden"></div>
   <div id="results" class="results" role="tabpanel" aria-label="Message results" tabindex="-1"></div>
 
@@ -139,6 +134,18 @@
 <!-- How-To Videos Modal (list rendered by app.js from lib/how-to-videos.js).
    Kept outside <main>: main is an isolated stacking context, so a fixed
    modal inside it would paint under the fixed header. -->
+<!-- GunnyBot overlay (GenAI.mil through the local helper). Opened by the header
+     GunnyBot button and by GunnyBot Explain when setup is needed. Built by app.js. -->
+<div id="genaiAsk" class="feedback-modal hidden" role="dialog" aria-modal="true" aria-labelledby="genaiModalTitle">
+  <div class="feedback-modal-content genai-modal-content">
+    <div class="feedback-modal-header">
+      <h2 id="genaiModalTitle"><span class="icon-wrapper" data-icon="bot"></span> GunnyBot (GenAI.mil)</h2>
+      <button id="closeGenAiModal" class="feedback-close-btn" aria-label="Close GunnyBot"><span class="icon-wrapper" data-icon="xmark"></span></button>
+    </div>
+    <div id="genaiAskBody" class="genai-ask-body"></div>
+  </div>
+</div>
+
 <div id="howToModal" class="feedback-modal hidden" role="dialog" aria-modal="true" aria-labelledby="howToModalTitle">
   <div class="feedback-modal-content howto-modal-content">
     <div class="feedback-modal-header">
