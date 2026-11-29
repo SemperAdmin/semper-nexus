@@ -548,10 +548,20 @@ class HostTests(unittest.TestCase):
         api = self.backend(lambda s, body: reply(s, 200, b"{}"))
         p = self.proxy()
         srv = self.host("http://127.0.0.1:%d" % p.port, api.port, site_port=site.port)
-        r, data = call(srv, "GET", "/big.json", headers={"Authorization": None})
+        r, data = call(srv, "GET", "/assets/big-3f9a.json", headers={"Authorization": None})
         self.assertEqual((r.status, len(data)), (200, len(big)))
-        call(srv, "GET", "/big.json", headers={"Authorization": None})
+        call(srv, "GET", "/assets/big-3f9a.json", headers={"Authorization": None})
         self.assertEqual(len(site.hits), 1, "large asset not served from memory")
+
+    def test_mirror_keeps_only_versioned_files(self):
+        self.assertFalse(h.mirror_cacheable("/", "text/html; charset=utf-8"))
+        self.assertFalse(h.mirror_cacheable("/assets/x.html", "text/html"))
+        self.assertFalse(h.mirror_cacheable("/service-worker.js", "text/javascript"))
+        self.assertFalse(h.mirror_cacheable("/lib/data.js", "text/javascript"))
+        self.assertTrue(h.mirror_cacheable("/assets/main-CN6fYquJ.css", "text/css"))
+        self.assertTrue(h.mirror_cacheable("/_next/static/chunks/a1b2.js", "text/javascript"))
+        self.assertTrue(h.mirror_cacheable("/lib/icons.js?v=4", "text/javascript"))
+        self.assertFalse(h.mirror_cacheable("/lib/icons.js?view=1", "text/javascript"))
 
     def test_mirror(self):
         def fn(s, body):
@@ -570,7 +580,7 @@ class HostTests(unittest.TestCase):
         self.assertIsNone(r.headers.get("Set-Cookie"))
         self.assertNotIn("Authorization", site.hits[0][2], "credentials sent to the site")
         call(srv, "GET", "/", headers={"Authorization": None})
-        self.assertEqual(len(site.hits), 1, "second load not served from memory")
+        self.assertEqual(len(site.hits), 2, "a page must be fetched fresh, not kept across a deploy")
         r, _ = call(srv, "GET", "/privacy", headers={"Authorization": None})
         self.assertEqual((r.status, r.headers["Location"]), (301, "/privacy/"))
         r, _ = call(srv, "GET", "/missing", headers={"Authorization": None})
