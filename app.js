@@ -2912,6 +2912,18 @@ function initGenAi() {
       renderGenAiPanel();
     }
   });
+  // Header button: open the GunnyBot panel where it sits under the tabs. Off
+  // the helper it shows the setup steps. On the helper it lands on the key
+  // field, or on the question box once a key is held.
+  const headerBtn = document.getElementById('gunnyBotBtn');
+  if (headerBtn) {
+    headerBtn.addEventListener('click', () => {
+      const G = window.NexusGenAI;
+      const focus = !genaiOnHelper() ? null : (G.hasKey() ? '#genaiQuestion' : '#genaiKeyInput');
+      openGenAiPanel(focus);
+      panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }
 }
 
 function formatDate(date) {
