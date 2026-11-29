@@ -3478,6 +3478,37 @@ textarea:focus-visible,
   border-radius: var(--radius-sm, 6px);
   background: var(--color-muted, #f2ebd4);
 }
+.genai-followup {
+  margin-top: var(--space-3, 12px);
+  padding-top: var(--space-3, 12px);
+  border-top: 1px solid var(--color-border, #ddd3b5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.genai-followup textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: var(--space-2, 8px);
+  border: 1px solid var(--color-border, #ddd3b5);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--color-bg-elev, #fff);
+  color: inherit;
+  resize: vertical;
+}
+.genai-followup .genai-followup-btn {
+  align-self: flex-start;
+}
+.genai-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.genai-followup-q {
+  margin: var(--space-2, 8px) 0 0;
+  font-weight: 600;
+}
 .genai-answer-text {
   margin: 0;
   white-space: pre-wrap;

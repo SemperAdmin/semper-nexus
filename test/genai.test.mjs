@@ -234,3 +234,20 @@ test('Ask prompt numbers the top 8 items as excerpts and demands citations', () 
 test('answers are shown as plain text: Markdown markers are stripped, citations kept', () => {
   assert.equal(G.toPlainText('### **MCO 1610.7B Verification Flags**\n1. **Sentence Fragment (Grammar/Clarity):**\n   * *Draft:* *"In mission accomplishment, MRO results achieved."*\n   * *Issue:* Lacks an active verb.\n\n---\n\n* The phrase *"during the reporting period"* appears twice. See [the order](https://example.mil/x) and cite [2].\nUse `snake_case_name` as is.'), 'MCO 1610.7B Verification Flags\n1. Sentence Fragment (Grammar/Clarity):\n   - Draft: "In mission accomplishment, MRO results achieved."\n   - Issue: Lacks an active verb.\n\n- The phrase "during the reporting period" appears twice. See the order (https://example.mil/x) and cite [2].\nUse snake_case_name as is.');
 });
+
+test('follow-up keeps the card, its explanation and earlier turns, then asks the new question', () => {
+  const item = { id: 'MARADMIN 574/26', subject: 'CY27 boards', type: 'maradmin' };
+  const turns = [
+    { role: 'assistant', content: 'It announces the CY27 boards.' },
+    { role: 'user', content: 'Who is eligible?' },
+    { role: 'assistant', content: 'The text does not say.' },
+    { role: 'system', content: 'ignored' }
+  ];
+  const msgs = G.buildFollowupMessages(item, turns, 'When are applications due?');
+  assert.equal(msgs[0].role, 'system');
+  assert.match(msgs[1].content, /MARADMIN 574\/26/);
+  assert.deepEqual(msgs.slice(2).map((m) => m.role), ['assistant', 'user', 'assistant', 'user']);
+  assert.match(msgs[msgs.length - 1].content, /Follow-up question about this same item: When are applications due\?/);
+  const many = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? 'user' : 'assistant', content: 't' + i }));
+  assert.equal(G.buildFollowupMessages(item, many, 'q').length, 2 + 12 + 1);
+});
