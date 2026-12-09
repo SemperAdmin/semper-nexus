@@ -2568,7 +2568,19 @@ function genaiSafeHref(url) {
 function buildGenAiSetup() {
   const G = window.NexusGenAI;
   const wrap = genaiEl('section', 'genai-setup');
-  wrap.setAttribute('aria-label', 'Set up GenAI.mil on this computer');
+  wrap.setAttribute('aria-label', 'About GunnyBot and the local helper');
+  if (!G.HELPER_DOWNLOAD_ENABLED) {
+    const h = genaiEl('h2', '', 'GunnyBot helper not yet available');
+    h.style.fontSize = '1.1rem';
+    wrap.appendChild(h);
+    wrap.appendChild(genaiEl('p', '',
+      'GunnyBot explains directives using GenAI.mil through a small helper that runs on your own computer. ' +
+      'The helper is not available for download until this app is approved for official use.'));
+    wrap.appendChild(genaiEl('p', 'genai-muted',
+      'How it would work: the helper runs only on your computer, listens only on 127.0.0.1, talks only to GenAI.mil, ' +
+      'and keeps your key in memory only.'));
+    return wrap;
+  }
   const heading = genaiEl('h2', '', 'Set up GunnyBot on this computer');
   heading.style.fontSize = '1.1rem';
   wrap.appendChild(heading);

@@ -53,9 +53,9 @@ jobs:
       - name: Unit and integration tests
         run: python -I -m unittest discover -v -s host-python -p "test_*.py"
 
-  # The page serves the helper from dist/downloads/. Build the site and hold
-  # that copy, byte for byte, to the tested source.
-  served-copy:
+  # The helper is not offered for download until the app is approved. Build the
+  # site and fail if any helper file reaches dist/.
+  no-helper-shipped:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -71,10 +71,12 @@ jobs:
       - name: Build for the route root
         run: npx vite build --base=/
 
-      - name: Served helper matches the tested source
+      - name: Build contains no helper files
         run: |
-          cmp host-python/semper_nexus_host.py dist/downloads/semper_nexus_host.py
-          cmp host-python/start_semper_nexus_host.bat dist/downloads/start_semper_nexus_host.bat
+          if find dist \( -name 'semper_nexus_host.py' -o -name 'start_semper_nexus_host.bat' \) | grep .; then
+            echo "helper files must not be shipped" >&2
+            exit 1
+          fi
 
       - name: Node tests
         run: npm test

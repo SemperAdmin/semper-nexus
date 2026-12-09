@@ -1,5 +1,5 @@
-// Holds the local helper, its starter, the served copies and the page's
-// constants to each other. Run: npm test
+// Holds the local helper, its starter and the page's constants to each other,
+// and checks that no helper file is shipped while downloads are disabled. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -47,18 +47,44 @@ test('the Python host is LF and ASCII', () => {
   assert.ok(py.every((b) => b < 128));
 });
 
-test('the build copies the helper and starter from host-python/ to downloads/', () => {
+test('the build ships no helper files while downloads are disabled', () => {
+  assert.equal(G.HELPER_DOWNLOAD_ENABLED, false);
   const cfg = read('vite.config.js').toString('utf8');
-  for (const name of [G.HOST_SCRIPT_NAME, G.HOST_LAUNCHER_NAME]) {
-    assert.ok(cfg.includes(`src: 'host-python/${name}', dest: 'downloads'`), name);
+  const code = cfg.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  assert.ok(!/host-python/.test(code), 'vite.config.js copies from host-python/');
+  assert.ok(!/downloads/.test(code), 'vite.config.js copies into downloads/');
+  assert.ok(!code.includes(G.HOST_SCRIPT_NAME));
+  assert.ok(!code.includes(G.HOST_LAUNCHER_NAME));
+  assert.ok(!exists('public'), 'public/ would be copied into dist/');
+});
+
+test('with downloads disabled no download URL is produced', () => {
+  assert.equal(G.hostDownloadHref(G.HOST_SCRIPT_NAME), '');
+  assert.equal(G.hostDownloadHref(G.HOST_LAUNCHER_NAME), '');
+});
+
+test('the setup panel returns the notice before it renders any helper link', () => {
+  const app = read('app.js').toString('utf8');
+  const start = app.indexOf('function buildGenAiSetup()');
+  const end = app.indexOf('function buildGenAiForm()');
+  const fn = app.slice(start, end);
+  const gate = fn.indexOf('if (!G.HELPER_DOWNLOAD_ENABLED)');
+  assert.ok(gate > 0, 'flag gate missing');
+  const notice = fn.slice(gate, fn.indexOf('return wrap;', gate)).replace('HELPER_DOWNLOAD_ENABLED', '');
+  assert.ok(notice.includes('not available for download until this app is approved'));
+  assert.ok(!/\.(py|bat)\b|HOST_SCRIPT|HOST_LAUNCH|hostDownloadHref|download|127\.0\.0\.1:\d|PowerShell/i.test(notice.replace(/not available for download/, '')),
+    'notice branch mentions a helper file, link or run step');
+  // Every link and command is built after the gate.
+  for (const needle of ['hostDownloadHref', 'HOST_SCRIPT_PUBLIC_URL', 'HOST_LAUNCH_COMMAND']) {
+    assert.ok(fn.indexOf(needle) > gate, `${needle} is built before the flag gate`);
   }
 });
 
-// Needs a build: `npx vite build --base=/`. CI builds first. Skipped locally
-// when dist/ has no downloads/ yet.
+// If a build exists, it must hold no helper files.
 for (const name of ['semper_nexus_host.py', 'start_semper_nexus_host.bat']) {
-  test(`dist/downloads/${name} is byte-identical to host-python/${name}`, { skip: !exists('dist/downloads/' + name) }, () => {
-    assert.ok(read('dist/downloads/' + name).equals(read('host-python/' + name)));
+  test(`dist/ has no ${name}`, () => {
+    assert.ok(!exists('dist/downloads/' + name));
+    assert.ok(!exists('dist/' + name));
   });
 }
 

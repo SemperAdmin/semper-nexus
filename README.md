@@ -26,11 +26,7 @@ Two optional features use GenAI.mil, which needs a STARK key:
 - **Explain** on a card sends that card's own text and returns a plain-language summary: what it requires, who it applies to, and key dates. It answers only from that text and says when the text is not enough.
 - **Ask about these results** takes the first eight items now shown (your tab, date range and search) as numbered excerpts. Answers cite them as [1], [2]. If the answer is not in them, it says "Not in the current results".
 
-api.genai.mil refuses calls made from a browser, so these features run from a small helper on your own computer. On the cloud.gov site, selecting either feature opens setup steps. In short:
-
-1. Download `semper_nexus_host.py` and `start_semper_nexus_host.bat` into Downloads (both are served at `/downloads/`). Python 3.9 or later is needed, and Anaconda counts.
-2. Double-click the `.bat`, or paste the PowerShell command shown in the setup panel.
-3. A tab opens at `http://127.0.0.1:8767`. Use Semper Nexus in that tab and keep the helper window open.
+api.genai.mil refuses calls made from a browser, so these features run from a small helper on your own computer (127.0.0.1 only, GenAI.mil only, key kept in memory). **The helper is not available for download until this app is approved for official use.** The cloud.gov and GitHub Pages builds ship no helper files, and the GunnyBot panel says so. The source and tests stay in `host-python/`. To re-enable downloads later, set `HELPER_DOWNLOAD_ENABLED` in `lib/genai.js` and restore the static-copy entries in `vite.config.js`. The helper can still be run from source, and the page then works as described below.
 
 The helper serves the same site and forwards only `POST /api/v1/chat/completions` and `GET /api/v1/models` to GenAI.mil. The browser keeps saved filters and cached data separately for each address, so those do not carry over to the helper's tab. The key stays in memory and is never saved. GenAI.mil is authorized for CUI and PII, including names, SSNs and DoD ID numbers. It is not authorized for PHI, so do not enter PHI. Before sending text that looks like an SSN or EDIPI, the page asks you to confirm, as SemperScribe does. You are responsible for what you submit. Details and tests: [host-python/README.md](host-python/README.md).
 
@@ -58,7 +54,7 @@ npm run build
 npm run preview
 ```
 
-`npm run lint` and `npm run format` check and fix the code. `npm test` runs the Node tests for the GenAI.mil client and checks the helper files; the helper has its own Python tests (see [host-python/README.md](host-python/README.md)). Scripts that refresh the built-in data files are described in [docs/DATA-REFRESH.md](docs/DATA-REFRESH.md).
+`npm run lint` and `npm run format` check and fix the code. `npm test` runs the Node tests for the GenAI.mil client and checks that no helper file is shipped; the helper has its own Python tests (see [host-python/README.md](host-python/README.md)). Scripts that refresh the built-in data files are described in [docs/DATA-REFRESH.md](docs/DATA-REFRESH.md).
 
 The proxy is a separate Node.js 20 service in `proxy-server/`; see its [README](proxy-server/README.md).
 

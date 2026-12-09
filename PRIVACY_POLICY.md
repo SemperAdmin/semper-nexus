@@ -85,7 +85,7 @@ The public third-party CORS relays the App used in the past are no longer used.
 
 ### 5.1 Optional GunnyBot GunnyBot Explain and Ask GunnyBot GunnyBot (GenAI.mil), Local Helper Only
 
-GunnyBot Explain and Ask GunnyBot work **only** when you run the local helper on your own computer and open the App at `http://127.0.0.1:8767`. The cloud.gov and GitHub Pages copies never send anything to GenAI.mil.
+The local helper is **disabled pending approval**: it is not available for download until this app is approved for official use, so these features are not currently available to users. When enabled, GunnyBot Explain and Ask GunnyBot work **only** when you run the local helper on your own computer and open the App at `http://127.0.0.1:8767`. The cloud.gov and GitHub Pages copies never send anything to GenAI.mil.
 
 When you press GunnyBot Explain, the App sends that directive's own text. When you press Ask GunnyBot, it sends your question and the top results from your current search. Your GenAI.mil key goes with each request to the helper, which forwards it to GenAI.mil and returns the answer.
 

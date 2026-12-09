@@ -17,12 +17,11 @@ export default defineConfig({
         { src: 'pwa-init.js', dest: '' },
         { src: 'service-worker.js', dest: '' },
         { src: 'semper-tokens.css', dest: '' },
-        // GenAI.mil local helper and its double-click starter, served at
-        // /downloads/. Copied straight from host-python/ so there is one
-        // source: the served script is the tested script, never a second copy
-        // that can drift. test/genai-local-host.test.mjs holds dist/ to it.
-        { src: 'host-python/semper_nexus_host.py', dest: 'downloads', rename: { stripBase: 1 } },
-        { src: 'host-python/start_semper_nexus_host.bat', dest: 'downloads', rename: { stripBase: 1 } },
+        // The GenAI.mil local helper (host-python/) is deliberately NOT copied
+        // into dist/: it is not offered for download until this app has an
+        // approval to operate. To re-enable, add the two host-python files
+        // here with dest 'downloads' and set HELPER_DOWNLOAD_ENABLED in
+        // lib/genai.js. test/genai-local-host.test.mjs guards both.
         // Files browsers and crawlers request at the site root (favicon, apple-touch icons, robots.txt).
         { src: 'site-root/*', dest: '.', rename: { stripBase: 1 } },
         // Self-hosted web-vitals and DOMPurify, sourced from node_modules so

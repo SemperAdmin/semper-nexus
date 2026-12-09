@@ -6,7 +6,7 @@ It serves Semper Nexus on `http://127.0.0.1:8767` and forwards the page's GunnyB
 
 ## Run it on a Marine Corps network (MCEN) workstation
 
-1. In Semper Nexus, select GunnyBot Explain on a card or open Ask GunnyBot about these results. The setup panel offers `semper_nexus_host.py` and `start_semper_nexus_host.bat`. Save both in your Downloads folder.
+1. Downloads are disabled until the app is approved for official use (`HELPER_DOWNLOAD_ENABLED` in `lib/genai.js`), so the site and the setup panel offer no helper files. These steps apply to running the helper from a source checkout, or once downloads are re-enabled. Save `semper_nexus_host.py` and `start_semper_nexus_host.bat` in your Downloads folder.
 2. Double-click `start_semper_nexus_host.bat`. It finds Python, Anaconda included, and starts the helper.
    Or, in PowerShell, in the folder where you saved the script, run:
    ```powershell
@@ -17,7 +17,7 @@ It serves Semper Nexus on `http://127.0.0.1:8767` and forwards the page's GunnyB
 4. Paste your STARK key under Ask about these results, then use Explain or Ask.
 5. Leave the window open. Closing it, or pressing Ctrl+C, stops the helper.
 
-The page itself is fetched from `nexus.app.cloud.gov` through the same proxy, and kept in memory while the helper runs. To serve a local build instead, run `npx vite build --base=/` and pass `--webroot dist`. The build also writes the script and starter to `dist/downloads/`, copied straight from this folder.
+The page itself is fetched from `nexus.app.cloud.gov` through the same proxy, and kept in memory while the helper runs. To serve a local build instead, run `npx vite build --base=/` and pass `--webroot dist`. The build does not copy the script or starter into `dist/` while downloads are disabled.
 
 The browser keeps saved filters and cached data separately for each address. What you saved at the cloud.gov address does not show in the helper's tab.
 
@@ -62,4 +62,4 @@ python -I -m unittest discover -s host-python -p "test_*.py"
 npm test
 ```
 
-The tests that use encrypted connections need the `openssl` command, to make a throwaway certificate. Where `openssl` is missing, those tests are skipped. `npm test` also checks that the port in `lib/genai.js` matches `DEFAULT_PORT` in the script, that the starter is CRLF and ASCII, and, after a build, that `dist/downloads/` holds byte-identical copies. CI runs the Python suite on Linux and Windows and the served-copy check after a build (`.github/workflows/python-host.yml`).
+The tests that use encrypted connections need the `openssl` command, to make a throwaway certificate. Where `openssl` is missing, those tests are skipped. `npm test` also checks that the port in `lib/genai.js` matches `DEFAULT_PORT` in the script, that the starter is CRLF and ASCII, and that the build config and setup panel ship and link no helper files. CI runs the Python suite on Linux and Windows and a no-helper-in-the-build check (`.github/workflows/python-host.yml`).
