@@ -25,7 +25,7 @@ There are no Google API keys, no Gemini integration, and no AI summary storage i
 
 1. Set environment variables on the host. Never commit secrets to the repository.
 2. Keep TLS verification on. `server.js` sets `rejectUnauthorized: true` on its https agent. Never turn it off.
-3. Confirm the CORS allowlist in `server.js` matches your deployed origin. The current default is `https://nexus.github.io`.
+3. Confirm the CORS allowlist in `server.js` matches your deployed origin. The built-in defaults are `https://semperadmin.github.io`, `https://nexus.app.cloud.gov`, and local development origins on ports 8000 and 5173. Set `ALLOWED_ORIGINS` (comma-separated) to add more.
 4. Apply the rate limiter (already in place, 100 requests per 15-minute window).
 5. Restrict firewall ingress to the configured `PORT` only.
 6. Enable HTTPS with a real certificate at the hosting layer. Render terminates TLS by default.

@@ -10,7 +10,7 @@
  * Target: lib/alnav-data.js
  */
 
-import { writeFile } from 'fs/promises';
+import { readFile, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -18,6 +18,20 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const OUTPUT_FILE = join(__dirname, '../lib/alnav-data.js');
+
+// A scrape returning fewer than this share of the committed record count is
+// treated as partial rather than as real deletions upstream.
+const SHRINK_TOLERANCE = 0.5;
+
+async function existingRecordCount() {
+  try {
+    const current = await readFile(OUTPUT_FILE, 'utf-8');
+    const match = current.match(/totalRecords:\s*(\d+)/);
+    return match ? Number(match[1]) : 0;
+  } catch {
+    return 0;
+  }
+}
 
 // Number of years to fetch (current + previous years)
 const YEARS_TO_FETCH = 3;
@@ -46,50 +60,16 @@ function getAlnavUrls() {
 }
 
 /**
- * Try multiple fetch methods with fallbacks
+ * Fetch a page directly from the source. No third-party relays are used.
  */
-async function tryMultipleFetchMethods(url) {
-  const methods = [
-    // Method 1: Direct fetch
-    async () => {
-      const response = await fetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-        }
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
-    },
-
-    // Method 2: AllOrigins CORS proxy
-    async () => {
-      const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const json = await response.json();
-      return json.contents;
-    },
-
-    // Method 3: CORS.io proxy
-    async () => {
-      const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(url)}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
+async function fetchPage(url) {
+  const response = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
     }
-  ];
-
-  // Try each method until one succeeds
-  for (let i = 0; i < methods.length; i++) {
-    try {
-      const html = await methods[i]();
-      return html;
-    } catch (error) {
-      if (i === methods.length - 1) {
-        throw new Error('All fetch methods failed');
-      }
-    }
-  }
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return await response.text();
 }
 
 /**
@@ -102,7 +82,7 @@ async function parseAlnavPage(url) {
     // Dynamic import of cheerio
     const cheerio = await import('cheerio');
 
-    const html = await tryMultipleFetchMethods(url);
+    const html = await fetchPage(url);
     const $ = cheerio.load(html);
 
     const messages = [];
@@ -183,6 +163,10 @@ async function fetchAlnavMessages() {
     }
   }
 
+  if (uniqueMessages.length === 0) {
+    throw new Error('Parsed zero ALNAV messages (every page failed or the markup changed)');
+  }
+
   // Sort by publication date (newest first)
   uniqueMessages.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
 
@@ -253,14 +237,17 @@ async function main() {
 
   try {
     const messages = await fetchAlnavMessages();
+    const previous = await existingRecordCount();
+    if (previous > 0 && messages.length < previous * SHRINK_TOLERANCE) {
+      throw new Error(`Parsed ${messages.length} against ${previous} committed; that drop looks like a partial scrape`);
+    }
     await generateDataFile(messages);
     console.log('[ALNAV] ✓ Complete');
     process.exit(0);
   } catch (error) {
-    console.error('[ALNAV] Fatal error:', error);
-    // Still generate an empty file for graceful degradation
-    await generateDataFile([]);
-    process.exit(0); // Exit successfully even on error
+    console.error('[ALNAV] Fatal error:', error.message);
+    console.error('[ALNAV] Existing data left untouched.');
+    process.exit(1);
   }
 }
 

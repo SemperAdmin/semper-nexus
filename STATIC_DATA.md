@@ -52,9 +52,9 @@ grep "Total Records" lib/*.js
 ## Troubleshooting
 
 ### All Fetches Return 0 Records
-**Cause:** Network restrictions or CORS proxy failures
+**Cause:** Network restrictions or the source site blocking the request. The scripts fetch directly and leave existing data untouched on failure.
 
-**Solution:** Scripts have multiple fallback proxies. If all fail:
+**Solution:**
 1. Check your internet connection
 2. Try again later (proxies may be rate-limited)
 3. Check if the source websites are accessible
@@ -96,7 +96,7 @@ If you need to add a new static data source:
 2. Follow the pattern from existing scripts:
    - Multiple fallback proxies
    - Cheerio for HTML parsing
-   - Graceful degradation (empty array on failure)
+   - Fail-safe on failure (existing data is left untouched)
 3. Generate a static file in `lib/yourdata.js`
 4. Add npm script to `package.json`
 5. Load in `app.js` at startup

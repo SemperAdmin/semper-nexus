@@ -125,14 +125,9 @@ The App caches military directive data on your device for offline access and per
 
 ## 11. CORS Proxies & Third Parties
 
-The App uses third-party CORS proxy services to bypass cross-origin restrictions. These services:
+The App asks a relay server operated by Semper Admin (hosted on Render) to fetch public pages from official source sites, to work around browser cross-origin restrictions. The App does not use public third-party CORS proxy services.
 
-- Are **not** maintained by Semper Admin
-- May log requests or become unavailable without notice
-- Are **not** endorsed or verified by Semper Admin
-- Operate under their own terms of service
-
-Semper Admin is not responsible for third-party proxy availability or security.
+The relay is a hosted service and may be unavailable without notice. The official source sites and the hosting provider operate under their own terms and policies, and Semper Admin is not responsible for their availability or security.
 
 ---
 

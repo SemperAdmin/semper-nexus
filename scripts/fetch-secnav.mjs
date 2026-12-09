@@ -10,7 +10,7 @@
  * Target: lib/secnav-data.js
  */
 
-import { writeFile } from 'fs/promises';
+import { readFile, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import * as cheerio from 'cheerio';
@@ -21,6 +21,20 @@ const __dirname = dirname(__filename);
 const SECNAV_URL = 'https://www.secnav.navy.mil/doni/SECNAV%20Manuals1/Forms/AllItems.aspx?View=%7B71bc9fed-cda6-4e2a-b781-43a972cc6a98%7D&SortField=Effective_x0020_Date&SortDir=Desc';
 const SECNAV_BASE_URL = new URL(SECNAV_URL).origin; // Extract base URL for building full links
 const OUTPUT_FILE = join(__dirname, '../lib/secnav-data.js');
+
+// A scrape returning fewer than this share of the committed record count is
+// treated as partial rather than as real deletions upstream.
+const SHRINK_TOLERANCE = 0.8;
+
+async function existingRecordCount() {
+  try {
+    const current = await readFile(OUTPUT_FILE, 'utf-8');
+    const match = current.match(/totalRecords:\s*(\d+)/);
+    return match ? Number(match[1]) : 0;
+  } catch {
+    return 0;
+  }
+}
 
 // Browser headers for fetch requests (mimics real browser)
 const BROWSER_HEADERS = {
@@ -33,10 +47,10 @@ const BROWSER_HEADERS = {
 };
 
 /**
- * Try multiple fetch methods with fallbacks
+ * Fetch directly from the source
  */
-async function tryMultipleFetchMethods(url) {
-  console.log('[SECNAV] Trying multiple fetch methods...');
+async function fetchDirect(url) {
+  console.log('[SECNAV] Fetching directly...');
 
   const methods = [
     // Method 1: Direct fetch with comprehensive headers
@@ -45,41 +59,11 @@ async function tryMultipleFetchMethods(url) {
       const response = await fetch(url, { headers: BROWSER_HEADERS });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.text();
-    },
-
-    // Method 2: AllOrigins CORS proxy
-    async () => {
-      console.log('[SECNAV] Method 2: AllOrigins CORS proxy');
-      const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const json = await response.json();
-      return json.contents;
-    },
-
-    // Method 3: ThingProxy
-    async () => {
-      console.log('[SECNAV] Method 3: ThingProxy');
-      const proxyUrl = `https://thingproxy.freeboard.io/fetch/${url}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
     }
   ];
 
-  // Try each method until one succeeds
-  for (let i = 0; i < methods.length; i++) {
-    try {
-      const html = await methods[i]();
-      console.log(`[SECNAV] ✓ Success with method ${i + 1}`);
-      return html;
-    } catch (error) {
-      console.log(`[SECNAV] ✗ Method ${i + 1} failed:`, error.message);
-      if (i === methods.length - 1) {
-        throw new Error('All fetch methods failed');
-      }
-    }
-  }
+  // Direct fetch only. No third-party relays are used.
+  return await methods[0]();
 }
 
 /**
@@ -91,7 +75,7 @@ async function fetchSecnavDirectives() {
 
   try {
     // Fetch HTML
-    const html = await tryMultipleFetchMethods(SECNAV_URL);
+    const html = await fetchDirect(SECNAV_URL);
 
     // Parse HTML with Cheerio
     const $ = cheerio.load(html);
@@ -118,8 +102,7 @@ async function fetchSecnavDirectives() {
     }
 
     if (!rows || rows.length === 0) {
-      console.warn('[SECNAV] No table rows found in HTML');
-      return [];
+      throw new Error('No table rows found in HTML');
     }
 
     // Process each row
@@ -200,15 +183,17 @@ async function fetchSecnavDirectives() {
 
     console.log(`[SECNAV] Successfully parsed ${directives.length} directives`);
 
+    if (directives.length === 0) {
+      throw new Error('Parsed zero directives');
+    }
+
     // Sort by publication date (newest first)
     directives.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
 
     return directives;
 
   } catch (error) {
-    console.error('[SECNAV] Error fetching data:', error.message);
-    console.error('[SECNAV] Returning empty array (graceful degradation)');
-    return [];
+    throw error;
   }
 }
 
@@ -269,14 +254,17 @@ async function main() {
 
   try {
     const directives = await fetchSecnavDirectives();
+    const previous = await existingRecordCount();
+    if (previous > 0 && directives.length < previous * SHRINK_TOLERANCE) {
+      throw new Error(`Parsed ${directives.length} against ${previous} committed; that drop looks like a partial scrape`);
+    }
     await generateDataFile(directives);
     console.log('[SECNAV] ✓ Complete');
     process.exit(0);
   } catch (error) {
-    console.error('[SECNAV] Fatal error:', error);
-    // Still generate an empty file for graceful degradation
-    await generateDataFile([]);
-    process.exit(0); // Exit successfully even on error
+    console.error('[SECNAV] Fatal error:', error.message);
+    console.error('[SECNAV] Existing data left untouched.');
+    process.exit(1);
   }
 }
 

@@ -33,10 +33,9 @@ The USMC Directives Hub application has been thoroughly reviewed across security
 
 ### Content Security Policy (CSP)
 ✅ **Excellent** - Strict CSP configured in index.html:
-- `script-src`: Limited to 'self' and unpkg.com (Web Vitals)
+- `script-src`: Limited to 'self' (Web Vitals is self-hosted)
 - `connect-src`: Whitelisted API domains only
 - `object-src`: 'none' (prevents Flash/plugin exploits)
-- `frame-ancestors`: 'none' (prevents clickjacking)
 - `upgrade-insecure-requests`: Enabled
 
 ### XSS Protection
@@ -207,8 +206,8 @@ dist/assets/main-DqPqLjrr.css         34.29 kB
 
 ### Network Failures
 ✅ **Excellent:**
-- Multiple CORS proxy fallbacks (5 methods)
-- 15-second timeout per proxy
+- Requests go through the project's own relay, with a direct-fetch fallback for some feeds
+- 15-second timeout per request
 - Graceful degradation to cached data
 - Clear error messages to users
 
@@ -329,8 +328,8 @@ dist/assets/main-DqPqLjrr.css         34.29 kB
 
 ### External Scripts
 ✅ **Minimal:**
-- Web Vitals from unpkg.com (with SRI hash)
-- CSP allows only this CDN
+- Web Vitals is self-hosted (`vendor/web-vitals.iife.js`)
+- CSP `script-src` allows `'self'` only
 
 ### Recommendation
 ✅ **Good:** Minimal dependencies, all necessary

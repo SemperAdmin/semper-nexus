@@ -40,7 +40,7 @@ Implemented intelligent proxy caching that remembers which proxy worked last tim
 
 ### Console Logs
 ```
-[Proxy Cache] Saved preferred proxy: https://corsproxy.io/?
+[Proxy Cache] Saved preferred proxy
 [Proxy Cache] Using cached proxy (age: 42 minutes)
 ```
 
@@ -124,7 +124,6 @@ Added comprehensive CSP meta tag to restrict resource loading and execution.
 - www.travel.dod.mil
 - usmc-directives-proxy.onrender.com
 - localhost:3000 (development)
-- All CORS proxy domains
 ```
 
 ### Expected Impact

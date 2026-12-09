@@ -13,17 +13,13 @@ Stack: Vanilla JavaScript (ES modules), no frontend framework. Vite ^5.0.0
   build with Terser minification (package.json, vite.config.js). PWA: service
   worker + manifest.json. Node 18 for build and data scripts
   (.github/workflows/deploy-github-pages.yml pins node-version 18). Companion
-  backends: Express ^4.18.2 CORS proxy (proxy-server/, Node >=18) and a
-  Cloudflare Worker proxy (cloudflare-worker/). No database — browser
+  backend: Express ^4.18.2 CORS proxy (proxy-server/, Node >=18). No database — browser
   localStorage for caching plus committed static data files in lib/.
   [VERIFIED: package.json, proxy-server/package.json, README.md]
 Deployment target: GitHub Pages for the static frontend (Actions workflow on
-  push to main); Render for the Express proxy (proxy-server/render.yaml);
-  Cloudflare Workers as the serverless proxy alternative.
+  push to main); Render for the Express proxy (proxy-server/render.yaml).
   [VERIFIED: .github/workflows/, proxy-server/render.yaml]
-Load profile: Not measured — no telemetry numbers exist in the repo. Known
-  bound: Cloudflare Workers free tier caps the edge proxy at 100,000
-  requests/day (cloudflare-worker/README.md). Frontend is static and served
+Load profile: Not measured — no telemetry numbers exist in the repo. Frontend is static and served
   from GitHub Pages CDN. [ASSUMED: low single-digit RPS; update this line
   with real numbers when analytics exist.]
 Data sensitivity: None stored server-side. Content is public military

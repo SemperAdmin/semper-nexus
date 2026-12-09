@@ -118,18 +118,7 @@ breaks both. Update all three together.
    - **Start Command**: `npm start`
 5. Deploy
 
-### Option 3: Deploy to Heroku
-
-```bash
-# Install Heroku CLI
-heroku login
-heroku create semper-nexus-proxy
-
-# Deploy
-git subtree push --prefix proxy-server heroku main
-```
-
-### Option 4: Run on Your Own Server
+### Option 3: Run on Your Own Server
 
 If you have access to a server (especially on a military network):
 

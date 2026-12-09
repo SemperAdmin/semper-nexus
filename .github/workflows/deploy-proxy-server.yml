@@ -69,45 +69,6 @@ jobs:
             echo "✅ This is OK if you're using Render's GitHub auto-deploy feature"
           fi
 
-      # Heroku deployment (DISABLED - set to true to enable)
-      - name: Deploy to Heroku
-        if: false
-        env:
-          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
-          HEROKU_APP_NAME: semper-nexus-proxy
-        run: |
-          # Install Heroku CLI
-          curl https://cli-assets.heroku.com/install.sh | sh
-
-          # Set Heroku config vars (environment variables) using GitHub Secrets
-
-          # Deploy
-          git subtree push --prefix proxy-server heroku main
-
-      # Custom server deployment (DISABLED - set to true to enable)
-      - name: Deploy to Custom Server
-        if: false
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-        run: |
-          # Setup SSH
-          mkdir -p ~/.ssh
-          echo "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-
-          # Deploy files
-          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
-            ./proxy-server/ ${SERVER_USER}@${SERVER_HOST}:/opt/semper-nexus-proxy/
-
-          # Set environment variables and restart service
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ${SERVER_USER}@${SERVER_HOST} \
-            "cd /opt/semper-nexus-proxy && \
-            chmod 600 .env && \
-            npm install --production && \
-            (pm2 restart semper-nexus-proxy || pm2 start server.js --name semper-nexus-proxy)"
-
       - name: Deployment Summary
         run: |
           echo "✅ Deployment completed!"
