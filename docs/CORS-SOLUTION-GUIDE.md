@@ -16,7 +16,7 @@ The Navy websites (`mynavyhr.navy.mil` and `secnav.navy.mil`) block cross-origin
 
 ## Solutions
 
-I've created three different solutions for you to choose from:
+Two solutions are available:
 
 ### Option 1: Deploy Backend Proxy Server (Recommended)
 
@@ -36,9 +36,8 @@ npm start
 **Deployment Options**:
 1. **Render.com** (Free tier) - See `proxy-server/README.md`
 2. **Railway.app** (Free tier)
-3. **Heroku** ($5-7/month)
-4. **Your own server** (Best for military network access)
-5. **Docker** - Use included Dockerfile
+3. **Your own server** (Best for military network access)
+4. **Docker** - Use included Dockerfile
 
 **After deployment**, update `app.js`:
 ```javascript
@@ -47,36 +46,7 @@ const CUSTOM_PROXY_URL = "https://your-app.onrender.com";
 
 ---
 
-### Option 2: Cloudflare Workers (Serverless)
-
-**Best for**: Zero maintenance, global edge performance
-
-A serverless function that runs on Cloudflare's edge network.
-
-**Location**: `cloudflare-worker/`
-
-**Advantages**:
-- ✅ Free tier: 100,000 requests/day
-- ✅ No server to maintain
-- ✅ Global edge network (fast)
-- ✅ Auto-scaling
-
-**Deployment**:
-1. Sign up at https://workers.cloudflare.com
-2. Create new worker
-3. Copy contents of `cloudflare-worker/worker.js`
-4. Deploy
-
-**After deployment**, update `app.js`:
-```javascript
-const CUSTOM_PROXY_URL = "https://semper-nexus-proxy.your-subdomain.workers.dev";
-```
-
-See `cloudflare-worker/README.md` for detailed instructions.
-
----
-
-### Option 3: GitHub Actions (Automated Data Fetch)
+### Option 2: GitHub Actions (Automated Data Fetch)
 
 **Best for**: Avoiding proxy servers entirely, periodic updates
 
@@ -113,7 +83,6 @@ A GitHub Actions workflow that fetches Navy data every 6 hours and commits it as
 | Solution | Cost | Complexity | Maintenance | Speed | Real-time | Reliability |
 |----------|------|------------|-------------|-------|-----------|-------------|
 | **Backend Proxy** | Free-$7/mo | Medium | Medium | Fast | Yes | High |
-| **Cloudflare Workers** | Free | Low | None | Very Fast | Yes | Very High |
 | **GitHub Actions** | Free | Low | None | Cached | No | High |
 
 ---
@@ -121,13 +90,6 @@ A GitHub Actions workflow that fetches Navy data every 6 hours and commits it as
 ## Recommended Approach
 
 ### For most users:
-👉 **Start with Cloudflare Workers** (Option 2)
-- Easiest to deploy
-- Zero maintenance
-- Free tier is generous
-- Excellent performance
-
-### If Cloudflare doesn't work:
 👉 **Deploy Backend Proxy to Render.com** (Option 1)
 - Free tier available
 - Simple deployment
@@ -174,8 +136,8 @@ Before deploying a proxy, test if the Navy sites require CAC authentication:
 
 3. **If you can see the content**:
    - The sites are public but CORS-protected
-   - Any of the three options will work
-   - Cloudflare Workers (Option 2) is recommended
+   - Either option will work
+   - Backend Proxy on Render.com (Option 1) is recommended
 
 ---
 
@@ -220,14 +182,13 @@ Before deploying a proxy, test if the Navy sites require CAC authentication:
 
 The Navy websites are blocking your app due to CORS policy. To fix this:
 
-1. **Choose a solution** (Cloudflare Workers recommended)
+1. **Choose a solution** (Backend Proxy recommended)
 2. **Deploy the proxy**
 3. **Update `CUSTOM_PROXY_URL` in app.js**
 4. **Test and verify**
 
 All necessary code and deployment instructions are included in:
 - `proxy-server/` - Backend proxy option
-- `cloudflare-worker/` - Serverless option
 - `proxy-server/github-actions-workflow.yml` - GitHub Actions option (copy to `.github/workflows/`)
 
 Pick the one that works best for your needs!

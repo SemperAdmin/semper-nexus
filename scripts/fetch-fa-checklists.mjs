@@ -44,10 +44,10 @@ async function existingRecordCount() {
 }
 
 /**
- * Try multiple fetch methods with fallbacks
+ * Fetch directly from the source
  */
-async function tryMultipleFetchMethods(url) {
-  console.log('[FA Checklists] Trying multiple fetch methods...');
+async function fetchDirect(url) {
+  console.log('[FA Checklists] Fetching directly...');
 
   const methods = [
     // Method 1: Direct fetch with comprehensive headers
@@ -70,59 +70,11 @@ async function tryMultipleFetchMethods(url) {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.text();
-    },
-
-    // Method 2: AllOrigins CORS proxy
-    async () => {
-      console.log('[FA Checklists] Method 2: AllOrigins CORS proxy');
-      const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const json = await response.json();
-      return json.contents;
-    },
-
-    // Method 3: CORS.io proxy
-    async () => {
-      console.log('[FA Checklists] Method 3: CORS.io proxy');
-      const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(url)}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
-    },
-
-    // Method 4: CodeTabs proxy
-    async () => {
-      console.log('[FA Checklists] Method 4: CodeTabs proxy');
-      const proxyUrl = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
-    },
-
-    // Method 5: ThingProxy
-    async () => {
-      console.log('[FA Checklists] Method 5: ThingProxy');
-      const proxyUrl = `https://thingproxy.freeboard.io/fetch/${url}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
     }
   ];
 
-  // Try each method until one succeeds
-  for (let i = 0; i < methods.length; i++) {
-    try {
-      const html = await methods[i]();
-      console.log(`[FA Checklists] ✓ Success with method ${i + 1}`);
-      return html;
-    } catch (error) {
-      console.log(`[FA Checklists] ✗ Method ${i + 1} failed:`, error.message);
-      if (i === methods.length - 1) {
-        throw new Error('All fetch methods failed');
-      }
-    }
-  }
+  // Direct fetch only. No third-party relays are used.
+  return await methods[0]();
 }
 
 /**
@@ -137,7 +89,7 @@ async function fetchFAChecklists() {
     const cheerio = await import('cheerio');
 
     // Try multiple fetch methods
-    const html = await tryMultipleFetchMethods(SOURCE_URL);
+    const html = await fetchDirect(SOURCE_URL);
     const $ = cheerio.load(html);
 
     // Find the table with class JCSDashboard

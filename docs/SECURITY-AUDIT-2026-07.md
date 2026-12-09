@@ -12,10 +12,10 @@ applied.
   radius: the realistic worst case is client-side script execution in a
   visitor's browser or abuse of the open proxies, not data theft.
 - Attack surface: (1) two internet-facing CORS proxies — `proxy-server/server.js`
-  (Express, on Render) and `cloudflare-worker/worker.js`; (2) the static
+  (Express, on Render) and a Cloudflare Worker (`cloudflare-worker/worker.js`, since removed from the repository as unused); (2) the static
   frontend `app.js`, which renders third-party-proxied RSS/HTML into the DOM.
 - Trust note: **the README is stale.** It advertises a multi-vendor public
-  CORS-proxy fallback chain (corsproxy.io, allorigins.win, …), but the code
+  CORS-proxy fallback chain (several public relays), but the code
   (`app.js:200-214`) routes every cross-origin fetch through a **single
   self-hosted proxy** (`usmc-directives-proxy.onrender.com`; `localhost:3000` in
   dev), and actively purges old public-relay preferences from localStorage

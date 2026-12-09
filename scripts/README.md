@@ -42,11 +42,11 @@ regenerated `lib/court-martial-data.js` alongside your other changes.
 Main script that fetches FA Checklists data from the IGMC Inspections Division website.
 
 **Features:**
-- Multiple fetch method fallbacks (5 different approaches)
+- Direct fetch only (no third-party relays)
 - Parses HTML table with class `.JCSDashboard`
 - Extracts 5 columns: Functional Area, Category, FA Number, Sponsor, Effective Date
 - Generates static JavaScript file: `lib/fa-checklists.js`
-- Graceful error handling (returns empty array on failure)
+- Fail-safe: on a failed or empty scrape the committed data is left untouched and the script exits non-zero
 
 **Usage:**
 ```bash
@@ -57,29 +57,7 @@ npm run fetch-fa
 npm run prebuild
 ```
 
-**Fetch Methods (in order):**
-1. **Direct fetch** with comprehensive browser headers
-2. **AllOrigins CORS proxy** (api.allorigins.win)
-3. **CORS.io proxy** (corsproxy.io)
-4. **CodeTabs proxy** (api.codetabs.com)
-5. **ThingProxy** (thingproxy.freeboard.io)
-
-The script tries each method sequentially until one succeeds.
-
-### `test-fetch-methods.mjs`
-
-Diagnostic script that tests all fetch methods and reports results.
-
-**Usage:**
-```bash
-node scripts/test-fetch-methods.mjs
-```
-
-**Output:**
-- Tests each fetch method independently
-- Validates fetched content
-- Provides summary of working methods
-- Useful for troubleshooting fetch issues
+**Fetch method:** direct fetch with browser-like headers. No third-party CORS relays are used.
 
 ## Automated Updates
 
@@ -159,9 +137,6 @@ If all methods fail, the IGMC website may be:
 ### Testing Locally
 
 ```bash
-# Test all fetch methods
-node scripts/test-fetch-methods.mjs
-
 # Test actual fetch
 npm run fetch-fa
 

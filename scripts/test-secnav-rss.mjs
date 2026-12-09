@@ -24,10 +24,10 @@ const BROWSER_HEADERS = {
 };
 
 /**
- * Try multiple fetch methods with fallbacks
+ * Fetch directly from the source
  */
-async function tryMultipleFetchMethods(url) {
-  console.log('[RSS-TEST] Trying multiple fetch methods...');
+async function fetchDirect(url) {
+  console.log('[RSS-TEST] Fetching directly...');
 
   const methods = [
     // Method 1: Direct fetch
@@ -36,56 +36,11 @@ async function tryMultipleFetchMethods(url) {
       const response = await fetch(url, { headers: BROWSER_HEADERS });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.text();
-    },
-
-    // Method 2: AllOrigins proxy
-    async () => {
-      console.log('[RSS-TEST] Method 2: AllOrigins CORS proxy');
-      const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const json = await response.json();
-      return json.contents;
-    },
-
-    // Method 3: ThingProxy
-    async () => {
-      console.log('[RSS-TEST] Method 3: ThingProxy');
-      const proxyUrl = `https://thingproxy.freeboard.io/fetch/${url}`;
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
-    },
-
-    // Method 4: CORS.SH proxy
-    async () => {
-      console.log('[RSS-TEST] Method 4: CORS.SH proxy');
-      const proxyUrl = `https://cors.sh/${url}`;
-      const response = await fetch(proxyUrl, {
-        headers: {
-          'x-cors-api-key': 'temp_public',
-          ...BROWSER_HEADERS
-        }
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
     }
   ];
 
-  // Try each method
-  for (let i = 0; i < methods.length; i++) {
-    try {
-      const xml = await methods[i]();
-      console.log(`[RSS-TEST] ✓ Success with method ${i + 1}`);
-      console.log(`[RSS-TEST] Response length: ${xml.length} bytes`);
-      return xml;
-    } catch (error) {
-      console.log(`[RSS-TEST] ✗ Method ${i + 1} failed:`, error.message);
-      if (i === methods.length - 1) {
-        throw new Error('All fetch methods failed');
-      }
-    }
-  }
+  // Direct fetch only. No third-party relays are used.
+  return await methods[0]();
 }
 
 /**
@@ -169,7 +124,7 @@ async function main() {
 
   try {
     // Step 1: Fetch the RSS feed
-    const xml = await tryMultipleFetchMethods(RSS_URL);
+    const xml = await fetchDirect(RSS_URL);
     console.log('');
 
     // Step 2: Show a preview of the raw XML

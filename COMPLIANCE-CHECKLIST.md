@@ -28,14 +28,14 @@ Note: when the new validated agent rejects a DoD source site with a self-signed 
 ### 1.2 Remove all public CORS relays - RESOLVED 2026-05-24
 
 Resolution:
-- `index.html` CSP `connect-src` no longer lists `corsproxy.io`, `api.allorigins.win`, `cors-anywhere.herokuapp.com`, `api.codetabs.com`
+- `index.html` CSP `connect-src` no longer lists any public third-party CORS relay
 - `app.js` `CORS_PROXIES` array, `getOrderedProxies`, `savePreferredProxy`, `getPreferredProxy`, `tryProxyFetch` all removed
 - All four cross-origin fetch sites (fetchFeed, fetchDodFormsPage, ALNAV page, fetchDodFmrChanges, fetchMessageDetails) now route through `fetchViaCustomProxy(url)` helper that calls the Render proxy `/api/proxy?url=` endpoint
-- Service worker `apiHosts` allowlist no longer lists the four relay hosts
+- Service worker `apiHosts` allowlist no longer lists any relay host
 - On load, app.js purges any legacy `preferred_cors_proxy` and `proxy_cache_timestamp` from end-user localStorage
 - Error surfaces a "proxy server is unreachable" message when both Render and direct fetch fail (was "all fetch methods failed")
 
-Residual: build-time scripts under `scripts/*.mjs` still reference the relay URLs. They run in Node.js at GitHub Actions cron time and are not subject to CORS. No browser-side or production runtime path touches the relays.
+The build-time scripts under `scripts/*.mjs` also no longer fall back to public relays. They fetch the source sites directly and, if the fetch fails, leave the committed data files untouched and exit non-zero.
 
 ### 1.3 Replace cdnjs and jsdelivr CDN dependencies - RESOLVED 2026-05-24
 
