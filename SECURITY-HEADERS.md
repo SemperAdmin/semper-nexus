@@ -28,8 +28,7 @@ The static site is served by the cloud.gov Staticfile buildpack and by GitHub Pa
     https://www.esd.whs.mil
     https://comptroller.war.gov
     https://www.travel.dod.mil
-    https://usmc-directives-proxy.onrender.com
-    http://localhost:3000;
+    https://usmc-directives-proxy.onrender.com;
   font-src 'self' data:;
   style-src-elem 'self' 'unsafe-inline';
   object-src 'none';
@@ -51,12 +50,12 @@ Notes:
 
 - Scripts load from `'self'` only. There is no third-party script host; Web Vitals is self-hosted in `vendor/`.
 - `connect-src` lists the official source sites the app reads, plus the project's own relay on Render (`usmc-directives-proxy.onrender.com`). No public third-party CORS relays are listed or used.
-- `http://localhost:3000` is for local development against the proxy server.
+- No local address and no GenAI host is listed. `npm run dev` adds `http://localhost:3000` (a local `proxy-server/`) to the dev server's copy of the page only (`vite.config.js`); production builds never contain it, and CI fails a build that holds a loopback address.
 - Browsers ignore some directives and headers when they arrive in a meta tag: `frame-ancestors`, `report-uri`, `sandbox`, and `X-Frame-Options`. `Permissions-Policy` is also honoured only when sent as an HTTP header, so the meta tag is best-effort. Frame protection and the cross-origin isolation headers need a server that can send headers.
 
 ### Local helper CSP (`host-python/semper_nexus_host.py`)
 
-The local helper serves the built site on the user's own machine and sends this as a real response header, together with `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`:
+The local helper is GunnyBot's planned helper. It is not shipped or offered for download, and the deployed site no longer includes GunnyBot (see the README, `GENAI_ENABLED`). When run from source, it serves the built site on the user's own machine and sends this as a real response header, together with `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`:
 
 ```
 default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self';

@@ -64,7 +64,9 @@ test('with downloads disabled no download URL is produced', () => {
 });
 
 test('the setup panel returns the notice before it renders any helper link', () => {
-  const app = read('app.js').toString('utf8');
+  // The full GunnyBot UI moved from app.js to lib/gunnybot-ui.js, which only
+  // GENAI_ENABLED=true builds include.
+  const app = read('lib/gunnybot-ui.js').toString('utf8');
   const start = app.indexOf('function buildGenAiSetup()');
   const end = app.indexOf('function buildGenAiForm()');
   const fn = app.slice(start, end);
@@ -119,4 +121,50 @@ test('.gitattributes pins .bat to CRLF and .py to LF', () => {
   const ga = read('.gitattributes').toString('utf8');
   assert.match(ga, /^\*\.bat text eol=crlf\r?$/m);
   assert.match(ga, /^\*\.py text eol=lf\r?$/m);
+});
+
+// POA&M 05: GunnyBot is absent from default builds.
+const NOTICE = [
+  'GunnyBot helper not yet available',
+  'GunnyBot explains your work using GenAI.mil through a small helper that runs on your own computer. ' +
+    'The helper is not available for download until this app is approved for official use.',
+  'How it would work: the helper runs only on your computer, talks only to GenAI.mil, and keeps your key in memory only.'
+];
+const joined = (src) => src.replace(/'\s*\+\s*'/g, '');
+
+for (const file of ['app.js', 'lib/gunnybot-ui.js']) {
+  test(`${file} carries the approved notice text verbatim`, () => {
+    const src = joined(read(file).toString('utf8'));
+    for (const line of NOTICE) {
+      assert.ok(src.includes(line), `${file} is missing: ${line}`);
+    }
+  });
+}
+
+test('the default notice in app.js has no input, button, link or GenAI call', () => {
+  const app = read('app.js').toString('utf8');
+  const fn = app.slice(app.indexOf('function buildGunnyBotNotice()'), app.indexOf('function closeGunnyBotNotice()'));
+  assert.ok(fn.length > 0);
+  assert.ok(!/createElement\('(a|button|input|textarea|select|form)'\)/.test(fn));
+  assert.ok(!/NexusGenAI|fetch\(|href/.test(fn));
+});
+
+test('app.js holds no GenAI client code and no local address', () => {
+  const app = read('app.js').toString('utf8');
+  for (const s of ['api.genai.mil', '127.0.0.1', 'localhost', ':8767', 'G.chat', 'setKey', 'listModels']) {
+    assert.ok(!app.includes(s), `app.js contains ${s}`);
+  }
+});
+
+test('index.html loads no GenAI script and its CSP names no local or GenAI host', () => {
+  const html = read('index.html').toString('utf8');
+  assert.ok(!/lib\/genai\.js|lib\/gunnybot-ui\.js/.test(html), 'GenAI script tag in index.html');
+  const connect = /connect-src([^;]*);/.exec(metaCsp())[1];
+  assert.ok(!/localhost|127\.0\.0\.1|genai\.mil|\[::1\]/i.test(connect), connect);
+});
+
+test('vite.config.js gates the GenAI files on GENAI_ENABLED === "true"', () => {
+  const cfg = read('vite.config.js').toString('utf8');
+  assert.match(cfg, /const GENAI_ENABLED = process\.env\.GENAI_ENABLED === 'true';/);
+  assert.match(cfg, /new Set\(\['genai\.js', 'gunnybot-ui\.js'\]\)/);
 });
