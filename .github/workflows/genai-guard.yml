@@ -1,0 +1,39 @@
+# POA&M 05: GunnyBot (GenAI.mil) must be absent from production builds.
+# Builds the production bundle with GENAI_ENABLED unset (the default, as every
+# deploy does) and fails if dist/ holds a GenAI host, a loopback address or a
+# helper port. Also runs the Node tests, which include the guard's own tests.
+name: GenAI build guard
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Node tests
+        run: npm test
+
+      - name: Production build (GENAI_ENABLED unset)
+        run: |
+          unset GENAI_ENABLED
+          npm run build
+
+      - name: No GenAI strings in dist/
+        run: node scripts/check-genai-strings.mjs dist

@@ -3,7 +3,7 @@
 
 // Cache version - update this when deploying new versions
 // Format: v{major}.{minor}.{patch}-{timestamp}
-const CACHE_VERSION = 'v2.9.1-20261127';
+const CACHE_VERSION = 'v2.9.2-20261210';
 const CACHE_NAME = `semper-nexus-${CACHE_VERSION}`;
 
 // Assets to cache immediately on install.
@@ -120,8 +120,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // The GenAI.mil local helper's API (http://127.0.0.1:8767/api/*). These are
-  // POSTs and key-bearing GETs: leave them to the network. Going through
+  // Same-origin /api/* (the GunnyBot local helper's API, present only in
+  // GENAI_ENABLED=true builds run from that helper). These are POSTs and
+  // key-bearing GETs: leave them to the network. Going through
   // cacheFirst would fail the POST (cache.put rejects it, so the caller got
   // the offline 503) and store authenticated model-list responses.
   if (url.pathname.startsWith('/api/')) {

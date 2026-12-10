@@ -17,8 +17,7 @@
     https://www.esd.whs.mil
     https://comptroller.war.gov
     https://www.travel.dod.mil
-    https://usmc-directives-proxy.onrender.com
-    http://localhost:3000;
+    https://usmc-directives-proxy.onrender.com;
   font-src 'self' data:;
   style-src-elem 'self' 'unsafe-inline';
   object-src 'none';
@@ -66,7 +65,7 @@
     <button id="refreshBtn" aria-label="Refresh data from server"><span class="icon-wrapper" data-icon="arrows-rotate"></span> Refresh</button>
     <button id="themeToggle" aria-label="Toggle dark mode"><span class="icon-wrapper" data-icon="moon"></span> Dark Mode</button>
     <button id="howToBtn" aria-haspopup="dialog" aria-controls="howToModal"><span class="icon-wrapper" data-icon="circle-play"></span> How-To</button>
-    <button id="gunnyBotBtn" aria-haspopup="dialog" aria-controls="genaiAsk" aria-label="GunnyBot: setup steps, key and questions (GenAI.mil)"><span class="icon-wrapper" data-icon="bot"></span> GunnyBot</button>
+    <button id="gunnyBotBtn" aria-haspopup="dialog" aria-controls="genaiAsk" aria-label="GunnyBot (GenAI.mil): not yet available"><span class="icon-wrapper" data-icon="bot"></span> GunnyBot</button>
     <a id="feedbackLink" class="control-link" href="https://forms.osi.apps.mil/r/k5QWzJDL9P" target="_blank" rel="noopener noreferrer" aria-label="Open the feedback form in a new tab"><span class="icon-wrapper" data-icon="message-square"></span> Feedback</a>
   </div>
 </header>
@@ -134,8 +133,8 @@
 <!-- How-To Videos Modal (list rendered by app.js from lib/how-to-videos.js).
    Kept outside <main>: main is an isolated stacking context, so a fixed
    modal inside it would paint under the fixed header. -->
-<!-- GunnyBot overlay (GenAI.mil through the local helper). Opened by the header
-     GunnyBot button and by GunnyBot Explain when setup is needed. Built by app.js. -->
+<!-- GunnyBot overlay. Opened by the header GunnyBot button. Default builds show
+     the "not yet available" notice only (app.js); see GENAI_ENABLED in vite.config.js. -->
 <div id="genaiAsk" class="feedback-modal hidden" role="dialog" aria-modal="true" aria-labelledby="genaiModalTitle">
   <div class="feedback-modal-content genai-modal-content">
     <div class="feedback-modal-header">
@@ -176,11 +175,10 @@
 <script src="lib/secnav-data.js"></script>
 <script src="lib/alnav-data.js"></script>
 <script src="lib/how-to-videos.js"></script>
-<script src="lib/genai.js?v=1"></script>
 
 <script src="vendor/web-vitals.iife.js?v=6.2.1"></script>
 
-<script src="app.js?v=46"></script>
+<script src="app.js?v=47"></script>
 
 <!-- Service Worker Registration for PWA -->
 <script src="pwa-init.js"></script>

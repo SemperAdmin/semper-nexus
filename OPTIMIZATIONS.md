@@ -123,8 +123,9 @@ Added comprehensive CSP meta tag to restrict resource loading and execution.
 - comptroller.war.gov
 - www.travel.dod.mil
 - usmc-directives-proxy.onrender.com
-- localhost:3000 (development)
 ```
+
+No local address is in the production policy. `npm run dev` adds `http://localhost:3000` to the dev server's page only (`vite.config.js`).
 
 ### Expected Impact
 - **Security:** Mitigates XSS, code injection, and clickjacking

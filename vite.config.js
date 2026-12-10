@@ -1,17 +1,77 @@
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
+
+// GENAI_ENABLED: build-time switch for GunnyBot (GenAI.mil), a planned
+// capability under RMF review. Off unless the environment variable is the
+// literal string "true". Every deployed build (GitHub Pages, cloud.gov) runs
+// with it unset.
+//
+// Off (default): lib/genai.js (the GenAI.mil client: key handling, loopback
+// helper calls) and lib/gunnybot-ui.js (its UI) are not copied into dist/,
+// and no <script> tag for them is written into index.html, so the built site
+// holds no GenAI client code. app.js then shows only the "GunnyBot helper not
+// yet available" notice. scripts/check-genai-strings.mjs proves it in CI.
+// On: both files are copied and their script tags are injected before app.js.
+const GENAI_ENABLED = process.env.GENAI_ENABLED === 'true';
+const GENAI_FILES = new Set(['genai.js', 'gunnybot-ui.js']);
+const GENAI_SCRIPT_TAGS = '<script src="lib/genai.js?v=1"></script>\n<script src="lib/gunnybot-ui.js?v=1"></script>\n';
+
+// Local proxy-server/ for `npm run dev` only. Added to the dev server's page
+// (CSP connect-src and a meta tag app.js reads), never to a build.
+const DEV_PROXY_ORIGIN = 'http://localhost:3000';
+
+function nexusPagePlugin() {
+  let isDevServer = false;
+  return {
+    name: 'nexus-page',
+    configResolved(config) {
+      isDevServer = config.command === 'serve' && !config.isPreview;
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        let out = html;
+        if (GENAI_ENABLED) {
+          if (!out.includes('<script src="app.js')) {
+            throw new Error('nexus-page: app.js script tag not found; cannot place the GenAI scripts');
+          }
+          out = out.replace('<script src="app.js', `${GENAI_SCRIPT_TAGS}<script src="app.js`);
+        }
+        if (isDevServer) {
+          out = out.replace(
+            'https://usmc-directives-proxy.onrender.com;',
+            `https://usmc-directives-proxy.onrender.com\n    ${DEV_PROXY_ORIGIN};`
+          );
+          out = out.replace('<title>', `<meta name="nexus-dev-proxy" content="${DEV_PROXY_ORIGIN}">\n<title>`);
+        }
+        return out;
+      }
+    }
+  };
+}
+
+// static-copy transform: returning null leaves the file out of dist/.
+function dropGenAiFiles(content, filename) {
+  if (!GENAI_ENABLED && GENAI_FILES.has(path.basename(filename))) {
+    return null;
+  }
+  return content;
+}
 
 export default defineConfig({
   // Base path for GitHub Pages deployment (repo name)
   base: '/semper-nexus/',
   root: '.',
   plugins: [
+    nexusPagePlugin(),
     viteStaticCopy({
       targets: [
         // vite-plugin-static-copy v4 preserves the full source path under
         // dest; rename.stripBase / rename.name flatten each target back to
         // the layout index.html expects (lib/, vendor/, fonts/).
-        { src: 'lib/*', dest: 'lib', rename: { stripBase: 1 } },
+        // lib/genai.js and lib/gunnybot-ui.js only with GENAI_ENABLED=true.
+        { src: 'lib/*', dest: 'lib', rename: { stripBase: 1 }, transform: dropGenAiFiles },
         { src: 'icons/*', dest: 'icons', rename: { stripBase: 1 } },
         { src: 'app.js', dest: '' },
         { src: 'pwa-init.js', dest: '' },
@@ -20,8 +80,9 @@ export default defineConfig({
         // The GenAI.mil local helper (host-python/) is deliberately NOT copied
         // into dist/: it is not offered for download until this app has an
         // approval to operate. To re-enable, add the two host-python files
-        // here with dest 'downloads' and set HELPER_DOWNLOAD_ENABLED in
-        // lib/genai.js. test/genai-local-host.test.mjs guards both.
+        // here with dest 'downloads', set HELPER_DOWNLOAD_ENABLED in
+        // lib/genai.js, and build with GENAI_ENABLED=true.
+        // test/genai-local-host.test.mjs guards both.
         // Files browsers and crawlers request at the site root (favicon, apple-touch icons, robots.txt).
         { src: 'site-root/*', dest: '.', rename: { stripBase: 1 } },
         // Self-hosted web-vitals and DOMPurify, sourced from node_modules so

@@ -6,7 +6,7 @@ It serves Semper Nexus on `http://127.0.0.1:8767` and forwards the page's GunnyB
 
 ## Run it on a Marine Corps network (MCEN) workstation
 
-1. Downloads are disabled until the app is approved for official use (`HELPER_DOWNLOAD_ENABLED` in `lib/genai.js`), so the site and the setup panel offer no helper files. These steps apply to running the helper from a source checkout, or once downloads are re-enabled. Save `semper_nexus_host.py` and `start_semper_nexus_host.bat` in your Downloads folder.
+1. GunnyBot is disabled and absent from every deployed build until the app is approved for official use (POA&M 05). The deployed site holds no GenAI client and offers no helper files (`GENAI_ENABLED` build flag, see the top-level README; `HELPER_DOWNLOAD_ENABLED` in `lib/genai.js`). These steps apply to running the helper from a source checkout, or once downloads are re-enabled. Save `semper_nexus_host.py` and `start_semper_nexus_host.bat` in your Downloads folder.
 2. Double-click `start_semper_nexus_host.bat`. It finds Python, Anaconda included, and starts the helper.
    Or, in PowerShell, in the folder where you saved the script, run:
    ```powershell
@@ -17,7 +17,7 @@ It serves Semper Nexus on `http://127.0.0.1:8767` and forwards the page's GunnyB
 4. Paste your STARK key under Ask about these results, then use Explain or Ask.
 5. Leave the window open. Closing it, or pressing Ctrl+C, stops the helper.
 
-The page itself is fetched from `nexus.app.cloud.gov` through the same proxy, and kept in memory while the helper runs. To serve a local build instead, run `npx vite build --base=/` and pass `--webroot dist`. The build does not copy the script or starter into `dist/` while downloads are disabled.
+By default the page is fetched from `nexus.app.cloud.gov` through the same proxy, and kept in memory while the helper runs. The deployed site is built without GunnyBot, so that page shows only the "not yet available" notice. To evaluate GunnyBot, serve a local build made with the flag: run `GENAI_ENABLED=true npx vite build --base=/` and pass `--webroot dist`. No build copies the script or starter into `dist/` while downloads are disabled.
 
 The browser keeps saved filters and cached data separately for each address. What you saved at the cloud.gov address does not show in the helper's tab.
 

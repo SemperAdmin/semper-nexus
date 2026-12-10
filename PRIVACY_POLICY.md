@@ -1,7 +1,7 @@
 # Privacy Policy for Semper Nexus
 
 **Effective Date:** June 2, 2026  
-**Last Updated:** November 27, 2026  
+**Last Updated:** December 10, 2026  
 **Operator:** Semper Admin
 
 ## 1. Overview
@@ -83,15 +83,11 @@ Browsers cannot read most government feeds directly from another site, so the Ap
 
 The public third-party CORS relays the App used in the past are no longer used.
 
-### 5.1 Optional GunnyBot GunnyBot Explain and Ask GunnyBot GunnyBot (GenAI.mil), Local Helper Only
+### 5.1 GunnyBot (GenAI.mil): Planned, Disabled
 
-The local helper is **disabled pending approval**: it is not available for download until this app is approved for official use, so these features are not currently available to users. When enabled, GunnyBot Explain and Ask GunnyBot work **only** when you run the local helper on your own computer and open the App at `http://127.0.0.1:8767`. The cloud.gov and GitHub Pages copies never send anything to GenAI.mil.
+GunnyBot is a planned capability that would send directive text to GenAI.mil through a small helper on your own computer. It is **disabled and absent from the App** until the App is approved for official use. The published App (cloud.gov and GitHub Pages) contains no GenAI code, offers no helper download, and sends nothing to GenAI.mil or any other GenAI service. The GunnyBot button shows only a notice that the helper is not yet available.
 
-When you press GunnyBot Explain, the App sends that directive's own text. When you press Ask GunnyBot, it sends your question and the top results from your current search. Your GenAI.mil key goes with each request to the helper, which forwards it to GenAI.mil and returns the answer.
-
-- Your key stays in page memory only. The helper stores and logs nothing.
-- Before sending text that looks like an SSN or EDIPI, the page asks you to confirm, as SemperScribe does. You are responsible for what you submit.
-- GenAI.mil processes the text under its own terms. GenAI.mil is authorized for CUI and PII, including names, SSNs and DoD ID numbers. It is not authorized for PHI. Do not enter protected health information.
+If GunnyBot is approved later, this policy will be updated before it is turned on, to describe what it sends (the directive text and your question), where (GenAI.mil only), and how your GenAI.mil key is handled (in memory only).
 
 ---
 
@@ -142,7 +138,7 @@ You have the following rights under GDPR, CCPA, and similar privacy laws:
 
 - All data is stored locally on your device using browser APIs
 - Data is not encrypted (browser-level security applies)
-- Apart from fetching public feeds through the proxy described in section 5 (over HTTPS), and the opt-in GunnyBot GunnyBot Explain and Ask GunnyBot GunnyBot in section 5.1, the App transmits no data
+- Apart from fetching public feeds through the proxy described in section 5 (over HTTPS), the App transmits no data. GunnyBot (section 5.1) is disabled and sends nothing
 - The App does not use authentication; no login credentials are required
 
 ---
@@ -153,7 +149,7 @@ You have the following rights under GDPR, CCPA, and similar privacy laws:
 |---------|---------|-------------|
 | Semper Admin feed proxy (hosted on Render) | Fetch public feeds and pages | Address of the public page or feed; standard connection data |
 | Hosting platforms (cloud.gov, GitHub Pages) | Serve the App | Standard access logs (see 2.4) |
-| GenAI.mil, opt-in, local helper only (see 5.1) | GunnyBot Explain, Ask GunnyBot | Directive text, your question, search results; your key |
+| GenAI.mil (see 5.1) | None: GunnyBot is disabled and absent from the App | None |
 | Government sources | Message content | None (read-only) |
 
 ---

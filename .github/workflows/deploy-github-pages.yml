@@ -46,6 +46,11 @@ jobs:
       - name: Build with Vite
         run: npm run build
 
+      # POA&M 05: GunnyBot (GenAI.mil) must not ship. GENAI_ENABLED is never
+      # set here, so the build leaves the GenAI files out; this proves it.
+      - name: No GenAI strings in dist/
+        run: node scripts/check-genai-strings.mjs dist
+
       - name: Setup Pages
         uses: actions/configure-pages@v6
 
