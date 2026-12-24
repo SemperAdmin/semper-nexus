@@ -14,7 +14,7 @@ Deploys the proxy server to Render when changes land in `proxy-server/`.
 
 ### `update-fa-checklists.yml`
 
-Daily refresh of FA Checklist static data file.
+Refreshes the built-in data files every two days and commits them. After a data commit it calls `deploy-cloudgov.yml` with that commit, so the cloud.gov copy gets the same data. See [docs/DATA-REFRESH.md](../../docs/DATA-REFRESH.md).
 
 ### `keep-alive.yml`
 

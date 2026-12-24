@@ -9,9 +9,13 @@
 # cloud.gov the app is served at the route root, so this workflow builds
 # with --base=/ and then proves it by inspecting dist/index.html.
 #
-# workflow_dispatch only, not a push trigger: a deploy to a government
-# sandbox is an explicit act, not a side effect of merging to main (that is
-# what deploy-github-pages.yml is for).
+# Two ways in, and no push trigger: merging to main does not deploy here by
+# itself (that is what deploy-github-pages.yml is for).
+#   - workflow_dispatch: started by hand from the Actions tab.
+#   - workflow_call: update-fa-checklists.yml calls this after it pushes a
+#     data commit, and names that commit, so the cloud.gov copy gets refreshed
+#     data without a manual run. That deploy builds the whole repository at
+#     the data commit, so code merged since the last deploy goes out with it.
 #
 # CREDENTIALS. CF_USERNAME / CF_PASSWORD are a cloud.gov space-deployer
 # service account, never an SSO user (service accounts have no MFA prompt,
@@ -26,6 +30,19 @@ name: Deploy to cloud.gov
 
 on:
   workflow_dispatch:
+  # Called by update-fa-checklists.yml after it pushes a data commit.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build and deploy. Empty means the commit the run started on.
+        type: string
+        required: false
+        default: ''
+    secrets:
+      CF_USERNAME:
+        required: true
+      CF_PASSWORD:
+        required: true
 
 permissions:
   contents: read
@@ -50,6 +67,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Empty on a run started by hand, which builds the commit it was started on.
+          ref: ${{ inputs.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -64,9 +84,9 @@ jobs:
       - name: Security audit (fail on high or critical)
         run: npm audit --audit-level=high
 
-      # Static data fetch scripts do not run in Actions (network
-      # restrictions); the build uses the committed lib/*.js files, same as
-      # the Pages workflow.
+      # The build uses the committed lib/*.js data files, same as the Pages
+      # workflow. Nothing is fetched here; update-fa-checklists.yml refreshes
+      # and commits those files.
       - name: Build for the route root
         run: npx vite build --base=/
 

@@ -41,6 +41,11 @@ jobs:
     permissions:
       contents: read
 
+    # The commit this run pushed; empty when nothing changed. The cloud.gov
+    # deploy at the end of this file builds exactly this commit.
+    outputs:
+      data_commit: ${{ steps.push.outputs.sha }}
+
     # Every data file the fetch step can rewrite. The change check and the
     # commit both read this one list, so a file cannot be refreshed by the
     # fetch step and then left out of the commit.
@@ -123,6 +128,7 @@ jobs:
           echo "📊 ALNAV Messages: $ALNAV_COUNT"
 
       - name: Commit and push changes
+        id: push
         if: steps.fetch.outputs.changed == 'true'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
@@ -146,6 +152,9 @@ jobs:
           # someone else pushes. It cannot start this workflow again: the push
           # trigger at the top lists scripts and this file, not lib/.
           git push
+
+          # Only reached when the push succeeded.
+          echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
 
       # After the commit, so the sources that did refresh are already saved.
       - name: Fail the run if a source was not refreshed
@@ -208,3 +217,23 @@ jobs:
           echo "- HTML/RSS structure changes in source websites" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Action required:** Check workflow logs for details" >> $GITHUB_STEP_SUMMARY
+
+  # cloud.gov gets the refreshed data too. The push above deploys GitHub Pages
+  # by itself; the cloud.gov deploy has no push trigger, so this job calls it
+  # with the commit just pushed. It runs whenever a data commit was pushed,
+  # including when another source failed and the job above ends red. A deploy
+  # that fails makes this run fail, so it is seen.
+  #
+  # The deploy builds the whole repository at that commit, not only the data
+  # files: code merged to main since the last cloud.gov deploy goes out with it.
+  deploy-cloudgov:
+    needs: update-data
+    if: ${{ !cancelled() && needs.update-data.outputs.data_commit != '' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy-cloudgov.yml
+    with:
+      ref: ${{ needs.update-data.outputs.data_commit }}
+    secrets:
+      CF_USERNAME: ${{ secrets.CF_USERNAME }}
+      CF_PASSWORD: ${{ secrets.CF_PASSWORD }}
