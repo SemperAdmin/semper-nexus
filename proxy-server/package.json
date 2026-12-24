@@ -16,7 +16,7 @@
     "express": "^5.2.1",
     "cors": "^2.8.5",
     "axios": "^1.22.0",
-    "express-rate-limit": "^8.7.0",
+    "express-rate-limit": "^8.7.6",
     "parse5": "^8.1.1",
     "parse5-htmlparser2-tree-adapter": "^8.0.2",
     "css-select": "^7.0.0",
