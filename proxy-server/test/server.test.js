@@ -79,6 +79,41 @@ test('the generic proxy still refuses other hosts', async () => {
   assert.strictEqual(res.status, 403);
 });
 
+test('the generic proxy checks every redirect hop', async (t) => {
+  // The route accepts only https on allowlisted hosts, so the first request is
+  // pointed at a local stub here. Everything after that is the real client:
+  // the route's own options, a real redirect, and the route's own hop check.
+  let landed = 0;
+  const elsewhere = http.createServer((req, res) => { landed += 1; res.end('reached'); }).listen(0, '127.0.0.1');
+  const source = http.createServer((req, res) => {
+    res.writeHead(302, { location: hops[req.url] });
+    res.end();
+  }).listen(0, '127.0.0.1');
+  // Close the stubs even when an assertion fails, or the run would hang.
+  t.after(() => { for (const stub of [source, elsewhere]) { stub.closeAllConnections(); stub.close(); } });
+  await Promise.all([source, elsewhere].map(stub => new Promise(resolve => stub.once('listening', resolve))));
+
+  // The local hop comes first: if the check were missing, the test would fail
+  // there, before any request could leave this machine.
+  const hops = {
+    '/to-http': `http://127.0.0.1:${elsewhere.address().port}/`,
+    '/to-other-host': 'https://example.com/',
+    '/to-odd-port': 'https://www.navy.mil:8443/'
+  };
+
+  const realGet = upstream.get.bind(upstream);
+  for (const path of Object.keys(hops)) {
+    const stubbed = t.mock.method(upstream, 'get', (url, config) =>
+      realGet(`http://127.0.0.1:${source.address().port}${path}`, config));
+    const res = await fetch(`${base}/api/proxy?url=${encodeURIComponent('https://www.navy.mil/')}`);
+    const body = await res.json();
+    stubbed.mock.restore();
+    assert.strictEqual(res.status, 500, path);
+    assert.match(body.message, /Redirect to a disallowed target blocked/, path);
+  }
+  assert.strictEqual(landed, 0);
+});
+
 // --- Feed failure handling --------------------------------------------------
 // The three feed routes report what happened at the source site. They never
 // reuse the source's status as their own, and never pass a refusal page on as
