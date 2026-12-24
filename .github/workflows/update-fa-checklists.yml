@@ -30,16 +30,24 @@ concurrency:
 
 jobs:
   update-data:
+    # main only. The bot-push environment holds the deploy key and accepts no
+    # other ref.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: bot-push
 
+    # The commit is pushed with a deploy key, not the workflow token.
     permissions:
-      contents: write  # Required for committing changes
+      contents: read
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0  # Full history for proper git operations
+          # Push as the deploy key. The pull-request ruleset on main exempts
+          # deploy keys; the workflow token cannot be exempted.
+          ssh-key: ${{ secrets.BOT_DEPLOY_KEY }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
