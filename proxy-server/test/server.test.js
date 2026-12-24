@@ -83,15 +83,16 @@ test('the generic proxy checks every redirect hop', async (t) => {
   // The route accepts only https on allowlisted hosts, so the first request is
   // pointed at a local stub here. Everything after that is the real client:
   // the route's own options, a real redirect, and the route's own hop check.
+  // Each stub is closed even when an assertion fails, or the run would hang.
+  const startStub = async (handler) => {
+    const stub = http.createServer(handler).listen(0, '127.0.0.1');
+    t.after(() => { stub.closeAllConnections(); stub.close(); });
+    await new Promise(resolve => stub.once('listening', resolve));
+    return stub;
+  };
+
   let landed = 0;
-  const elsewhere = http.createServer((req, res) => { landed += 1; res.end('reached'); }).listen(0, '127.0.0.1');
-  const source = http.createServer((req, res) => {
-    res.writeHead(302, { location: hops[req.url] });
-    res.end();
-  }).listen(0, '127.0.0.1');
-  // Close the stubs even when an assertion fails, or the run would hang.
-  t.after(() => { for (const stub of [source, elsewhere]) { stub.closeAllConnections(); stub.close(); } });
-  await Promise.all([source, elsewhere].map(stub => new Promise(resolve => stub.once('listening', resolve))));
+  const elsewhere = await startStub((req, res) => { landed += 1; res.end('reached'); });
 
   // The local hop comes first: if the check were missing, the test would fail
   // there, before any request could leave this machine.
@@ -100,6 +101,10 @@ test('the generic proxy checks every redirect hop', async (t) => {
     '/to-other-host': 'https://example.com/',
     '/to-odd-port': 'https://www.navy.mil:8443/'
   };
+  const source = await startStub((req, res) => {
+    res.writeHead(302, { location: hops[req.url] });
+    res.end();
+  });
 
   const realGet = upstream.get.bind(upstream);
   for (const path of Object.keys(hops)) {
