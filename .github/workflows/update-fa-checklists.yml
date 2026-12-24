@@ -127,10 +127,12 @@ jobs:
           - DD Forms: ${{ steps.count.outputs.dd_count }} records
           - SECNAV Directives: ${{ steps.count.outputs.secnav_count }} records
           - ALNAV Messages: ${{ steps.count.outputs.alnav_count }} records
-          - Generated: $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          - Generated: $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
 
-          [skip ci]"
-
+          # No skip marker in the message above. This push must start the
+          # site deploy, or the refreshed data sits on main, undeployed, until
+          # someone else pushes. It cannot start this workflow again: the push
+          # trigger at the top lists scripts and this file, not lib/.
           git push
 
       - name: Create summary

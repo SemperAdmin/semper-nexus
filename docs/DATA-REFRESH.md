@@ -24,6 +24,13 @@ The **Update Static Data** workflow (`.github/workflows/update-fa-checklists.yml
 
 Until 24 December 2026 the workflow committed only the FA checklist, SECNAV and ALNAV files, on the understanding that the court-martial, DoDI and DD forms sources refuse GitHub Actions runners. In practice the runs on 4, 9, 23 and 24 December 2026 each fetched all three from a runner, and the results were discarded. If a source starts refusing runners again, its script exits non-zero, the run fails, nothing is committed, and the committed data stays in place. Run that script from a workstation and commit the file.
 
-The scripts run as one chain, so one failed fetch stops the ones after it. The commit message carries a skip marker, so a data commit does not start the Pages deploy; the new data reaches the site with the next deploy.
+The scripts run as one chain, so one failed fetch stops the ones after it.
+
+## From a data commit to a visitor
+
+- The data commit is an ordinary push to `main`, so it starts the same workflows as any other push: the Pages deploy, the GenAI build guard and the GitLab mirror. Its message must not carry a skip marker. Until 24 December 2026 it did, and refreshed data waited on `main` for the next unrelated push.
+- The data commit cannot start the Update Static Data workflow again. That workflow's push trigger lists scripts and its own file, not `lib/`.
+- The service worker (`service-worker.js`) takes every `lib/` data file from the network first and falls back to its cached copy offline. These files are deployed under the same URL every time, with no `?v=` stamp, so a cache-first rule held a returning visitor on the copy from their first visit. `test/service-worker.test.mjs` checks that every file in the job's `DATA_FILES` list is fetched network-first.
+- The cloud.gov copy of the site is deployed by hand and gets new data only then.
 
 See [STATIC_DATA.md](../STATIC_DATA.md) and [scripts/README.md](../scripts/README.md) for the per-script behavior.

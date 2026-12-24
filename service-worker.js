@@ -3,7 +3,7 @@
 
 // Cache version - update this when deploying new versions
 // Format: v{major}.{minor}.{patch}-{timestamp}
-const CACHE_VERSION = 'v2.9.2-20261210';
+const CACHE_VERSION = 'v2.9.3-20261224';
 const CACHE_NAME = `semper-nexus-${CACHE_VERSION}`;
 
 // Assets to cache immediately on install.
@@ -24,6 +24,14 @@ const STATIC_ASSETS = [
   './lib/dd-forms-data.js',
   './lib/how-to-videos.js'
 ];
+// Data files: every lib/ entry above. The Update Static Data job regenerates
+// them and each deploy serves them under the same URL, with no ?v= stamp. The
+// fetch handler takes them from the network first so a returning visitor gets
+// the current list, and falls back to the cached copy offline.
+const DATA_FILES = STATIC_ASSETS
+  .filter((asset) => asset.startsWith('./lib/'))
+  .map((asset) => asset.slice(1));
+
 // manifest.json and icon.svg are NOT precached: Vite rewrites their
 // references to hashed assets/ URLs in the build, so the root copies 404
 // there. They get cached on first use by the fetch handler instead.
@@ -139,7 +147,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // For same-origin requests, use cache-first strategy
+  // Data files use network-first. Cache-first pinned a returning visitor to
+  // the copy from their first visit until CACHE_VERSION next changed, however
+  // many times the data job had refreshed the file since.
+  if (DATA_FILES.some((file) => url.pathname.endsWith(file))) {
+    event.respondWith(networkFirst(request));
+    return;
+  }
+
+  // For other same-origin requests, use cache-first strategy
   event.respondWith(cacheFirst(request));
 });
 
