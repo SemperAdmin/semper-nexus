@@ -29,6 +29,8 @@ After AI integrations were removed, the secret surface is small:
 | `GITHUB_TOKEN` | Feedback widget issue creation (proxy server env) | Optional |
 | `RENDER_API_KEY` | Render API-based deployments (auto-deploy works without it) | Optional |
 | `RENDER_SERVICE_ID` | Pair with `RENDER_API_KEY` | Optional |
+| `CF_USERNAME`, `CF_PASSWORD` | cloud.gov space-deployer service account used by `deploy-cloudgov.yml`, both when started by hand and when called after a data commit. The sandbox purge deletes the account about every 90 days; until a new pair is stored, the cloud.gov deploy fails and so does the Update Static Data run that called it | For cloud.gov deploys |
+| `BOT_DEPLOY_KEY` | Deploy key the data job pushes its data commit with. Stored as a secret of the `bot-push` environment, not as a repository secret | For `update-fa-checklists.yml` |
 
 Note: `GITHUB_TOKEN` here refers to a manually-issued PAT used by the proxy server at runtime, not the automatic `${{ secrets.GITHUB_TOKEN }}` injected into workflow context.
 
