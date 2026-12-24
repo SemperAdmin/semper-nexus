@@ -1,5 +1,6 @@
 # GitHub Actions Workflow for Updating Static Data
-# Runs every 2 days to fetch latest data from IGMC, SECNAV, and ALNAV sources
+# Runs every 2 days to refresh the committed data files: FA checklists (IGMC),
+# court-martial reports (SJA), DoD issuances and DD forms (WHS), SECNAV, ALNAV
 # COST OPTIMIZATION: Reduced from daily to every 2 days (50% savings)
 
 name: Update Static Data
@@ -40,6 +41,18 @@ jobs:
     permissions:
       contents: read
 
+    # Every data file the fetch step can rewrite. The change check and the
+    # commit both read this one list, so a file cannot be refreshed by the
+    # fetch step and then left out of the commit.
+    env:
+      DATA_FILES: >-
+        lib/fa-checklists.js
+        lib/court-martial-data.js
+        lib/dodi-data.js
+        lib/dd-forms-data.js
+        lib/secnav-data.js
+        lib/alnav-data.js
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -65,7 +78,7 @@ jobs:
           npm run fetch-static
 
           # Check if any files were updated
-          if git diff --quiet lib/fa-checklists.js lib/secnav-data.js lib/alnav-data.js; then
+          if git diff --quiet -- $DATA_FILES; then
             echo "changed=false" >> $GITHUB_OUTPUT
             echo "✓ No changes detected"
           else
@@ -79,12 +92,21 @@ jobs:
         run: |
           # Extract record counts from generated files
           FA_COUNT=$(grep "totalRecords:" lib/fa-checklists.js | grep -oP '\d+' || echo "0")
+          CMR_COUNT=$(grep "totalRecords:" lib/court-martial-data.js | grep -oP '\d+' || echo "0")
+          DODI_COUNT=$(grep "totalRecords:" lib/dodi-data.js | grep -oP '\d+' || echo "0")
+          DD_COUNT=$(grep "totalRecords:" lib/dd-forms-data.js | grep -oP '\d+' || echo "0")
           SECNAV_COUNT=$(grep "totalRecords:" lib/secnav-data.js | grep -oP '\d+' || echo "0")
           ALNAV_COUNT=$(grep "totalRecords:" lib/alnav-data.js | grep -oP '\d+' || echo "0")
           echo "fa_count=$FA_COUNT" >> $GITHUB_OUTPUT
+          echo "cmr_count=$CMR_COUNT" >> $GITHUB_OUTPUT
+          echo "dodi_count=$DODI_COUNT" >> $GITHUB_OUTPUT
+          echo "dd_count=$DD_COUNT" >> $GITHUB_OUTPUT
           echo "secnav_count=$SECNAV_COUNT" >> $GITHUB_OUTPUT
           echo "alnav_count=$ALNAV_COUNT" >> $GITHUB_OUTPUT
           echo "📊 FA Checklists: $FA_COUNT"
+          echo "📊 Court-Martial Reports: $CMR_COUNT"
+          echo "📊 DoD Issuances: $DODI_COUNT"
+          echo "📊 DD Forms: $DD_COUNT"
           echo "📊 SECNAV Directives: $SECNAV_COUNT"
           echo "📊 ALNAV Messages: $ALNAV_COUNT"
 
@@ -94,12 +116,15 @@ jobs:
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
 
-          git add lib/fa-checklists.js lib/secnav-data.js lib/alnav-data.js
+          git add -- $DATA_FILES
 
           git commit -m "chore: Update static data
 
           - Auto-updated from multiple sources
           - FA Checklists (IGMC): ${{ steps.count.outputs.fa_count }} records
+          - Court-Martial Reports: ${{ steps.count.outputs.cmr_count }} records
+          - DoD Issuances: ${{ steps.count.outputs.dodi_count }} records
+          - DD Forms: ${{ steps.count.outputs.dd_count }} records
           - SECNAV Directives: ${{ steps.count.outputs.secnav_count }} records
           - ALNAV Messages: ${{ steps.count.outputs.alnav_count }} records
           - Generated: $(date -u +"%Y-%m-%d %H:%M:%S UTC")
@@ -119,11 +144,16 @@ jobs:
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "### Record Counts" >> $GITHUB_STEP_SUMMARY
             echo "- **FA Checklists (IGMC):** ${{ steps.count.outputs.fa_count }} records" >> $GITHUB_STEP_SUMMARY
+            echo "- **Court-Martial Reports:** ${{ steps.count.outputs.cmr_count }} records" >> $GITHUB_STEP_SUMMARY
+            echo "- **DoD Issuances:** ${{ steps.count.outputs.dodi_count }} records" >> $GITHUB_STEP_SUMMARY
+            echo "- **DD Forms:** ${{ steps.count.outputs.dd_count }} records" >> $GITHUB_STEP_SUMMARY
             echo "- **SECNAV Directives:** ${{ steps.count.outputs.secnav_count }} records" >> $GITHUB_STEP_SUMMARY
             echo "- **ALNAV Messages:** ${{ steps.count.outputs.alnav_count }} records" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "### Data Sources" >> $GITHUB_STEP_SUMMARY
             echo "- **IGMC:** https://www.igmc.marines.mil/Divisions/Inspections-Division/Checklists/" >> $GITHUB_STEP_SUMMARY
+            echo "- **SJA:** https://www.sja.marines.mil/Court-Martial-Reports/" >> $GITHUB_STEP_SUMMARY
+            echo "- **WHS:** https://www.esd.whs.mil/Directives/" >> $GITHUB_STEP_SUMMARY
             echo "- **SECNAV:** https://www.secnav.navy.mil/doni/SECNAV%20Manuals1/" >> $GITHUB_STEP_SUMMARY
             echo "- **ALNAV:** https://www.mynavyhr.navy.mil/References/Messages/" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
