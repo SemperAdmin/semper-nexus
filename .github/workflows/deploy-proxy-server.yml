@@ -38,11 +38,9 @@ jobs:
         working-directory: ./proxy-server
         run: npm ci
 
-      - name: Run tests (if you have any)
+      - name: Run tests
         working-directory: ./proxy-server
-        run: |
-          # npm test (uncomment when you add tests)
-          echo "No tests configured yet"
+        run: npm test
 
       # Deploy to Render.com (ENABLED)
       - name: Deploy to Render

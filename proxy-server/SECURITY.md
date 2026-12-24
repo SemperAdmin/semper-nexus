@@ -6,6 +6,7 @@ The proxy server holds no credentials. It reads two environment variables, and n
 
 - `PORT` - listening port.
 - `ALLOWED_ORIGINS` - optional comma-separated list of extra CORS origins.
+- `TRUST_PROXY_HOPS` - optional, 1 to 9, default 1. The number of proxy hops whose `X-Forwarded-For` entries are trusted. Never trust the whole chain: the host appends to a header the client can set. To check the value after a deploy, request `/health` without sending `X-Forwarded-For` and read `forwardedEntries`.
 
 The feedback widget and its `GITHUB_TOKEN` were removed. The `/api/debug/github` route went with them. Remove any `GITHUB_TOKEN` or `GITHUB_REPO` variable still set in the Render dashboard, and revoke the token it held at https://github.com/settings/tokens.
 
