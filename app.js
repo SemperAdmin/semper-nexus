@@ -514,7 +514,12 @@ async function fetchNavmcForms() {
     const url = `${CUSTOM_PROXY_URL}/api/navmc-forms?page=1&pageSize=2000`;
     const response = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      // 502 and 503 from this route mean the proxy is up and the DLA forms
+      // service is refusing it or not answering. Say so, so the message does
+      // not send anyone looking for a fault in the proxy.
+      throw new Error(response.status === 502 || response.status === 503
+        ? `Source site unavailable (DLA forms service, HTTP ${response.status} from the proxy)`
+        : `HTTP ${response.status}`);
     }
     const data = await response.json();
     const items = Array.isArray(data.collection) ? data.collection : [];
@@ -2145,7 +2150,9 @@ function renderEmptyState() {
     hint.className = 'no-results-detail';
     hint.textContent = /^Static data file/.test(failure)
       ? 'This source is a committed data file, not a live fetch. It fills in on the next deploy after the fetch script runs.'
-      : 'A "Failed to fetch" reason points at the proxy: unreachable, rate limited, or missing this origin from its CORS allowlist.';
+      : /^Source site unavailable/.test(failure)
+        ? 'The proxy is working. The official source is down or refusing connections, so this list returns when the source does.'
+        : 'A "Failed to fetch" reason points at the proxy: unreachable, rate limited, or missing this origin from its CORS allowlist.';
     wrapper.appendChild(hint);
   }
 
