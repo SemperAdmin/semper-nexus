@@ -133,6 +133,21 @@ test('the date is a calendar day with no time zone, and an unreadable one become
   );
 });
 
+test('a row with no file path is kept and points at the list page', () => {
+  const row = listRow({ file: '5000.1.pdf', subject: 'AN INSTRUCTION WITH NO FILE PATH' });
+  delete row.FileRef;
+
+  const directives = parse(row, listRow({ file: '1000.10B.pdf' }));
+
+  assert.deepEqual(
+    directives.map(d => [d.id, d.link === SOURCE_URL, d.category]),
+    [
+      ['SECNAVINST 5000.1', true, ''],
+      ['SECNAVINST 1000.10B', false, 'General Management Security and Safety Services']
+    ]
+  );
+});
+
 test('a row with no sponsor has an empty description', () => {
   const [directive] = parse(listRow({ file: '1000.1.pdf', sponsor: ' ' }));
 

@@ -146,15 +146,18 @@ export function parseSecnav(listData) {
     const subject = plainText(row.Subject) || id;
     const day = calendarDay(row.Effective_x0020_Date);
     const sponsor = plainText(row.Sponsor);
+    // The file's path on the site. A row without one still names an instruction,
+    // so it is kept and points at the list.
+    const fileRef = row.FileRef || '';
     directives.push({
       id,
       title: `${id} - ${subject}`,
       subject,
-      link: new URL(row.FileRef, SOURCE_URL).href,
+      link: fileRef ? new URL(fileRef, SOURCE_URL).href : SOURCE_URL,
       // A calendar day with no time zone, so every browser shows the same day.
       pubDate: `${day || '1970-01-01'}T00:00:00`,
       description: sponsor ? `Sponsor: ${sponsor}` : '',
-      category: categoryOf(row.FileRef),
+      category: categoryOf(fileRef),
       effectiveDate: day
     });
   }
