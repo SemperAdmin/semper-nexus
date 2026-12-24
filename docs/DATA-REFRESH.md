@@ -8,14 +8,13 @@ Several lists in Semper Nexus are not fetched when a user opens the site. They a
 | `fetch-court-martial.mjs` | `npm run fetch-cmr` | `lib/court-martial-data.js` | Keeps the committed data if the scrape is empty or sharply smaller. If the source site refuses GitHub Actions runners, run it locally. |
 | `fetch-dodi.mjs` | `npm run fetch-dodi` | `lib/dodi-data.js` | DoD issuances; same guard, same fallback |
 | `fetch-dd-forms.mjs` | `npm run fetch-dd-forms` | `lib/dd-forms-data.js` | DD forms listing pages |
-| `fetch-secnav.mjs`, `generate-secnav-data.mjs` | `npm run fetch-secnav`, `npm run generate-secnav` | `lib/secnav-data.js` | SECNAV directives |
+| `fetch-secnav.mjs` | `npm run fetch-secnav` | `lib/secnav-data.js` | Active SECNAV instructions, read from the Navy's list of instructions on the DONI site, filtered there to the SECNAV echelon. The page carries the list as data in a script block, 300 rows to a page; the script follows the link to the next page until there is none. Cancelled instructions and rows from another echelon are left out. Stops without writing if a page cannot be fetched or carries no list data, or if the result is sharply smaller than the committed file. |
 | `fetch-alnav.mjs` | `npm run fetch-alnav` | `lib/alnav-data.js` | ALNAV messages, read from the yearly list pages on MyNavyHR: the current year and the two before it. Stops without writing if a page cannot be fetched, if an earlier year comes back empty, or if the result is sharply smaller than the committed data. |
 | `fetch-how-to-videos.mjs` | `npm run fetch-videos` | `lib/how-to-videos.js` | Reads a local video catalog that is not part of this repository |
 
 Combined commands:
 
-- `npm run generate-static` runs the SECNAV generator; `npm run update-data` does the same.
-- `npm run fetch-static` (also `fetch-all`) runs the FA checklist, court-martial, DoDI and DD forms fetches, then the SECNAV generator, then the ALNAV fetch.
+- `npm run fetch-static` (also `fetch-all`) runs the FA checklist, court-martial, DoDI, DD forms, SECNAV and ALNAV fetches, in that order.
 - `npm run update-vendor` copies DOMPurify and the web-vitals library from `node_modules` into `vendor/`. Run it after updating those dependencies.
 
 ## Scheduled refresh
@@ -27,6 +26,8 @@ Until 24 December 2026 the workflow committed only the FA checklist, SECNAV and 
 The workflow runs the scripts one at a time and carries on past a failure. The sources that did refresh are committed, and then the run is marked failed and names the ones that did not. Run from a workstation, `npm run fetch-static` is still one chain and stops at the first failure.
 
 Until 24 December 2026 the ALNAV file was not fetched. It came from a generator that wrote placeholder entries: an estimated number of messages per year, each with a generic subject, a date spread evenly through the year and a guessed file link. `fetch-alnav.mjs` existed but looked for the message number in the link text, where the page does not put it, and found nothing. The generator is gone, and every ALNAV record now comes from a row on the Navy's list pages.
+
+Until 24 December 2026 the SECNAV file was not fetched either. It came from a generator holding a list of 256 instructions typed into the script, the newest dated October 2025, with file links built from a guessed folder layout. Compared with the Navy's list on that day, 28 of those numbers were active instructions there; 18 of the 28 carried the Navy's subject and 5 the right link. `fetch-secnav.mjs` existed but read a different list (SECNAV Manuals) and looked for table rows, which the page does not have. The generator is gone, along with the `generate-secnav`, `generate-static` and `update-data` commands, and every SECNAV record now comes from a row on the Navy's list.
 
 ## From a data commit to a visitor
 

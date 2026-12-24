@@ -80,7 +80,7 @@ jobs:
           # file as it was and is reported at the end of the job. It does not
           # stop the other sources from being refreshed and committed.
           failed=""
-          for task in fetch-fa fetch-cmr fetch-dodi fetch-dd-forms generate-secnav fetch-alnav; do
+          for task in fetch-fa fetch-cmr fetch-dodi fetch-dd-forms fetch-secnav fetch-alnav; do
             echo "::group::npm run $task"
             if ! npm run "$task"; then
               failed="$failed $task"
@@ -177,7 +177,7 @@ jobs:
             echo "- **IGMC:** https://www.igmc.marines.mil/Divisions/Inspections-Division/Checklists/" >> $GITHUB_STEP_SUMMARY
             echo "- **SJA:** https://www.sja.marines.mil/Court-Martial-Reports/" >> $GITHUB_STEP_SUMMARY
             echo "- **WHS:** https://www.esd.whs.mil/Directives/" >> $GITHUB_STEP_SUMMARY
-            echo "- **SECNAV:** https://www.secnav.navy.mil/doni/SECNAV%20Manuals1/" >> $GITHUB_STEP_SUMMARY
+            echo "- **SECNAV:** https://www.secnav.navy.mil/doni/Directives/Forms/doniAllInstructions.aspx" >> $GITHUB_STEP_SUMMARY
             echo "- **ALNAV:** https://www.mynavyhr.navy.mil/References/Messages/" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "- **Updated:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")" >> $GITHUB_STEP_SUMMARY
