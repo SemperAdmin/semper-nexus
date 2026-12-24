@@ -5,17 +5,35 @@ const https = require('https');
 const cheerio = require('cheerio');
 
 // Rate limiting to prevent abuse
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const { isIP } = require('net');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// This service holds no secrets. It reads only PORT and ALLOWED_ORIGINS from
-// the environment. Do not add a credential here without an auth design.
+// This service holds no secrets. It reads only PORT, ALLOWED_ORIGINS and
+// TRUST_PROXY_HOPS from the environment. Do not add a credential here without an auth design.
 
-// Trust proxy - Required for Render.com and other hosting platforms
-// Allows rate limiting to work correctly with X-Forwarded-For headers
-app.set('trust proxy', true);
+// Trust a fixed number of proxy hops, never `true`. Render appends to a
+// client-supplied X-Forwarded-For instead of replacing it, so trusting the whole
+// chain let any caller pick a new address and get a fresh rate limit.
+// Render does not document its hop count. The correct value is the
+// forwardedEntries number /health returns for a request that sends no
+// X-Forwarded-For of its own. The default of 1 cannot be spoofed.
+const TRUST_PROXY_HOPS = /^[1-9]$/.test(process.env.TRUST_PROXY_HOPS || '')
+  ? Number(process.env.TRUST_PROXY_HOPS)
+  : 1;
+app.set('trust proxy', TRUST_PROXY_HOPS);
+
+// Render's public edge is Cloudflare, which sets CF-Connecting-IP itself and
+// does not pass on a client's value. Prefer it so that visitors are counted
+// one by one; fall back to the hop-limited req.ip.
+function clientAddress(req) {
+  const edge = req.get('cf-connecting-ip');
+  return edge && isIP(edge)
+    ? { ip: edge, source: 'cf-connecting-ip' }
+    : { ip: req.ip, source: 'trust-proxy' };
+}
 
 // CORS allowlist.
 // semperadmin.github.io serves the GitHub Pages build.
@@ -84,6 +102,7 @@ const apiLimiter = rateLimit({
   message: { success: false, error: 'Too many requests, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(clientAddress(req).ip),
 });
 
 // Apply rate limiting to all API routes
@@ -97,6 +116,14 @@ const httpsAgent = new https.Agent({
   keepAlive: true
 });
 
+// Cap every upstream response so one oversized page cannot exhaust memory.
+const MAX_UPSTREAM_BYTES = 15 * 1024 * 1024;
+const upstream = axios.create({
+  httpsAgent,
+  maxContentLength: MAX_UPSTREAM_BYTES,
+  maxBodyLength: 1024 * 1024
+});
+
 // Health check endpoint - exposed at both /health and /api/health
 // /api/health alias keeps the URL shape consistent with other API routes,
 // useful for Render health probes and frontend uptime checks.
@@ -108,7 +135,11 @@ app.get(['/health', '/api/health'], (req, res) => {
     status: 'ok',
     timestamp: new Date().toISOString(),
     commit: process.env.RENDER_GIT_COMMIT || 'unknown',
-    corsAllowlist: ALLOWED_ORIGINS
+    corsAllowlist: ALLOWED_ORIGINS,
+    // Counts and labels only, never an address. Used to check TRUST_PROXY_HOPS.
+    trustProxyHops: TRUST_PROXY_HOPS,
+    forwardedEntries: (req.get('x-forwarded-for') || '').split(',').filter(v => v.trim()).length,
+    clientIpSource: clientAddress(req).source
   });
 });
 
@@ -120,8 +151,7 @@ app.get('/api/alnav/:year', async (req, res) => {
   console.log(`Fetching ALNAV for year ${year}...`);
 
   try {
-    const response = await axios.get(url, {
-      httpsAgent,
+    const response = await upstream.get(url, {
       timeout: 30000,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -147,8 +177,7 @@ app.get('/api/navy-directives', async (req, res) => {
   console.log('Fetching SECNAV/OPNAV directives...');
 
   try {
-    const response = await axios.get(url, {
-      httpsAgent,
+    const response = await upstream.get(url, {
       timeout: 30000,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -177,9 +206,6 @@ app.get('/api/navy-directives', async (req, res) => {
 // surface only real NAVMC-numbered Marine Corps forms, this route paginates
 // every page server-side, filters strictly on formNumber prefix, and caches
 // the filtered list in memory with a TTL.
-//
-// Debug mode: append ?debug=1 to return cache metadata + the first item of
-// the filtered list so field shape can be verified without redeploying.
 
 const NAVMC_UPSTREAM_BASE = 'https://dso.dla.mil/DONNavyForms-RequestService/api/forms/search';
 const NAVMC_UPSTREAM_PAGE_SIZE = 100; // DLA caps at 100 per page
@@ -198,8 +224,7 @@ function buildNavmcUpstream(page, pageSize) {
 
 async function fetchUpstreamPage(page, pageSize) {
   const url = buildNavmcUpstream(page, pageSize);
-  const response = await axios.get(url, {
-    httpsAgent,
+  const response = await upstream.get(url, {
     timeout: 30000,
     headers: {
       'Accept': 'application/json',
@@ -284,9 +309,9 @@ async function refreshNavmcCache() {
   return navmcCache;
 }
 
-async function getNavmcCache(forceRefresh) {
+async function getNavmcCache() {
   const fresh = navmcCache.items && (Date.now() - navmcCache.fetchedAt) < NAVMC_CACHE_TTL_MS;
-  if (fresh && !forceRefresh) return navmcCache;
+  if (fresh) return navmcCache;
 
   // Coalesce concurrent refreshes - only one upstream scan at a time.
   if (navmcCache.inFlight) return navmcCache.inFlight;
@@ -300,24 +325,10 @@ async function getNavmcCache(forceRefresh) {
 app.get('/api/navmc-forms', async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
   const pageSize = Math.min(parseInt(req.query.pageSize, 10) || 100, 2000);
-  const debug = req.query.debug === '1';
-  const forceRefresh = req.query.refresh === '1';
 
   try {
-    const cache = await getNavmcCache(forceRefresh);
+    const cache = await getNavmcCache();
     const items = cache.items || [];
-
-    if (debug) {
-      return res.json({
-        upstream: buildNavmcUpstream(1, NAVMC_UPSTREAM_PAGE_SIZE),
-        cacheAgeMs: Date.now() - cache.fetchedAt,
-        cacheTtlMs: NAVMC_CACHE_TTL_MS,
-        totalUpstream: cache.totalUpstream,
-        filteredCount: items.length,
-        sampleItemKeys: items[0] ? Object.keys(items[0]) : [],
-        sampleItem: items[0] || null
-      });
-    }
 
     const totalCount = items.length;
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -363,8 +374,7 @@ async function refreshDodiCache() {
   const t0 = Date.now();
   console.log('[DODI] Refreshing cache - fetching from esd.whs.mil');
 
-  const response = await axios.get(DODI_UPSTREAM_URL, {
-    httpsAgent,
+  const response = await upstream.get(DODI_UPSTREAM_URL, {
     timeout: 60000,
     headers: {
       'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -422,9 +432,9 @@ async function refreshDodiCache() {
   return dodiCache;
 }
 
-async function getDodiCache(forceRefresh) {
+async function getDodiCache() {
   const fresh = dodiCache.items && (Date.now() - dodiCache.fetchedAt) < DODI_CACHE_TTL_MS;
-  if (fresh && !forceRefresh) return dodiCache;
+  if (fresh) return dodiCache;
   if (dodiCache.inFlight) return dodiCache.inFlight;
   dodiCache.inFlight = refreshDodiCache().finally(() => {
     if (dodiCache.inFlight) dodiCache.inFlight = null;
@@ -435,24 +445,10 @@ async function getDodiCache(forceRefresh) {
 app.get('/api/dodi', async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
   const pageSize = Math.min(parseInt(req.query.pageSize, 10) || 100, 2000);
-  const debug = req.query.debug === '1';
-  const forceRefresh = req.query.refresh === '1';
 
   try {
-    const cache = await getDodiCache(forceRefresh);
+    const cache = await getDodiCache();
     const items = cache.items || [];
-
-    if (debug) {
-      return res.json({
-        upstream: DODI_UPSTREAM_URL,
-        cacheAgeMs: Date.now() - cache.fetchedAt,
-        cacheTtlMs: DODI_CACHE_TTL_MS,
-        totalCount: items.length,
-        sampleItem: items[0] || null,
-        sampleItem10: items[10] || null,
-        sampleItem100: items[100] || null
-      });
-    }
 
     const totalCount = items.length;
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -532,8 +528,7 @@ app.get('/api/proxy', async (req, res) => {
   console.log(`Proxying request to: ${targetUrl}`);
 
   try {
-    const response = await axios.get(targetUrl, {
-      httpsAgent,
+    const response = await upstream.get(targetUrl, {
       timeout: 30000,
       maxRedirects: 5,
       // Every redirect hop passes the same check as the first URL. Without
@@ -570,10 +565,14 @@ app.get('/api/proxy', async (req, res) => {
 
 // Feedback endpoint removed for compliance - see PRIVACY_POLICY.md and TERMS_OF_SERVICE.md
 
-app.listen(PORT, () => {
-  console.log(`Proxy server running on port ${PORT}`);
-  console.log(`Health check: http://localhost:${PORT}/health`);
-  console.log(`ALNAV endpoint: http://localhost:${PORT}/api/alnav/2025`);
-  console.log(`SECNAV endpoint: http://localhost:${PORT}/api/navy-directives`);
-  console.log(`NAVMC Forms endpoint: http://localhost:${PORT}/api/navmc-forms?page=1&pageSize=100`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Proxy server running on port ${PORT}`);
+    console.log(`Health check: http://localhost:${PORT}/health`);
+    console.log(`ALNAV endpoint: http://localhost:${PORT}/api/alnav/2025`);
+    console.log(`SECNAV endpoint: http://localhost:${PORT}/api/navy-directives`);
+    console.log(`NAVMC Forms endpoint: http://localhost:${PORT}/api/navmc-forms?page=1&pageSize=100`);
+  });
+}
+
+module.exports = { app, upstream, MAX_UPSTREAM_BYTES };
