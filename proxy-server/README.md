@@ -147,7 +147,7 @@ breaks both. Update all three together.
 If you have access to a server (especially on a military network):
 
 ```bash
-# Install Node.js 18+
+# Install Node.js 20.19 or later
 # Clone repository
 git clone https://github.com/Nexus/semper-nexus.git
 cd semper-nexus/proxy-server
