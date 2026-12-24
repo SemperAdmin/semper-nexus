@@ -63,7 +63,7 @@ grep "Total Records" lib/*.js
 Each script has its own fallback mechanism:
 - **FA Checklists:** 5 fallback proxies
 - **SECNAV:** 3 fallback proxies
-- **ALNAV:** Uses proxy server endpoint
+- **ALNAV:** Fetched directly from the yearly list pages on MyNavyHR
 
 If a specific source consistently fails:
 1. Check the source URL is still valid

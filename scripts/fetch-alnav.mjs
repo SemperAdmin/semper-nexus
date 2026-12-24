@@ -3,8 +3,9 @@
 /**
  * Fetch ALNAV Messages from Navy Website
  *
- * This script scrapes ALNAV messages from MyNavyHR website
+ * This script reads the yearly ALNAV list pages on the MyNavyHR website
  * and generates a static JavaScript data file for use in the application.
+ * Every record comes from a row on those pages. Nothing is estimated.
  *
  * Source: https://www.mynavyhr.navy.mil/References/Messages/ALNAV-{YEAR}/
  * Target: lib/alnav-data.js
@@ -13,6 +14,8 @@
 import { readFile, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+
+import { load } from './html-query.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -51,103 +54,101 @@ function getYearsToFetch() {
   return years;
 }
 
-/**
- * Get ALNAV URLs for current and past years
- */
-function getAlnavUrls() {
-  const years = getYearsToFetch();
-  return years.map(year => `https://www.mynavyhr.navy.mil/References/Messages/ALNAV-${year}/`);
-}
+const alnavUrl = year => `https://www.mynavyhr.navy.mil/References/Messages/ALNAV-${year}/`;
 
 /**
  * Fetch a page directly from the source. No third-party relays are used.
  */
-async function fetchPage(url) {
+async function fetchSourcePage(url) {
   const response = await fetch(url, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
     }
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
   return await response.text();
 }
 
-/**
- * Parse ALNAV messages from a single page
- */
-async function parseAlnavPage(url) {
-  console.log(`[ALNAV] Fetching: ${url}`);
+const clean = text => (text || '').replace(/\s+/g, ' ').trim();
 
-  try {
-    const { load } = await import('./html-query.mjs');
-
-    const html = await fetchPage(url);
-    const $ = load(html);
-
-    const messages = [];
-
-    // Find all message links (adjust selector based on actual HTML structure)
-    $('a[href*="ALNAV"]').each((index, element) => {
-      const $link = $(element);
-      const text = $link.text().trim();
-      const href = $link.attr('href');
-
-      if (!text || !href) return;
-
-      // Extract ALNAV ID (e.g., "ALNAV 001/24")
-      const alnavMatch = text.match(/ALNAV\s*(\d+)\/(\d+)/i);
-
-      if (alnavMatch) {
-        const alnavNumber = alnavMatch[1];
-        const year = alnavMatch[2];
-        const fullYear = year.length === 2 ? `20${year}` : year;
-
-        const id = `ALNAV ${alnavNumber}/${year}`;
-
-        // Try to extract subject from text after ID
-        // Only remove the ALNAV ID and leading separator (not all hyphens/colons)
-        const subject = text.replace(/ALNAV\s*\d+\/\d+\s*[-:]?\s*/i, '').trim() ||
-                       `ALNAV ${alnavNumber}/${year}`;
-
-        // Build full URL
-        const fullUrl = href.startsWith('http') ? href : new URL(href, url).href;
-
-        // Estimate publication date from year
-        const pubDate = new Date(`${fullYear}-01-01`).toISOString();
-
-        messages.push({
-          id,
-          title: text,
-          subject,
-          link: fullUrl,
-          pubDate,
-          description: ''
-        });
-      }
-    });
-
-    console.log(`[ALNAV] Found ${messages.length} messages from ${url}`);
-    return messages;
-
-  } catch (error) {
-    console.warn(`[ALNAV] Failed to fetch ${url}:`, error.message);
-    return [];
+// The list page gives a calendar day as M/D/YYYY. It is written out with no
+// time zone, so the app reads it as that day wherever the reader is. With a
+// trailing Z it would be read as UTC and shown as the day before across the
+// Americas. A date that cannot be read becomes 1 January 1970, which the app
+// lists only under the "All" range. Left for the app to guess, it would
+// become today's date.
+function calendarDay(text) {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  if (match) {
+    const [month, day, year] = match.slice(1).map(Number);
+    // Build the date and read it back. A day the month does not have, such
+    // as 2/30, comes back as a different day and is turned away here; a
+    // browser would quietly read it as 2 March.
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    if (probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day) {
+      return `${probe.toISOString().slice(0, 10)}T00:00:00`;
+    }
   }
+  return '1970-01-01T00:00:00';
+}
+
+/**
+ * Read one yearly ALNAV list page. The page is one table with three columns:
+ * the message number (081/26), the subject, which is the link to the message
+ * file, and the date.
+ */
+export function parseAlnav($, pageUrl) {
+  const messages = [];
+
+  $('tr').each((index, element) => {
+    const cells = $(element).children('td');
+    if (cells.length < 3) return;
+
+    const number = /^(\d{1,3})\/(\d{2})$/.exec(clean(cells.eq(0).text()));
+    if (!number) return;
+
+    const id = `ALNAV ${number[1].padStart(3, '0')}/${number[2]}`;
+    const subjectCell = cells.eq(1);
+    const href = subjectCell.find('a[href]').first().attr('href');
+
+    messages.push({
+      id,
+      title: id,
+      subject: clean(subjectCell.text()) || id,
+      // A message can be listed with no file, for example one withdrawn for
+      // review. It is still a message, so it stays and points at the list.
+      link: href ? new URL(href, pageUrl).href : pageUrl,
+      pubDate: calendarDay(clean(cells.eq(2).text())),
+      description: ''
+    });
+  });
+
+  return messages;
 }
 
 /**
  * Fetch all ALNAV messages
  */
-async function fetchAlnavMessages() {
+export async function fetchAlnavMessages({ years = getYearsToFetch(), fetchPage = fetchSourcePage } = {}) {
   console.log('[ALNAV] Fetching data from Navy website...');
-
-  const urls = getAlnavUrls();
-  console.log(`[ALNAV] Fetching from ${urls.length} pages`);
+  console.log(`[ALNAV] Fetching from ${years.length} pages`);
 
   const allMessages = [];
 
-  for (const url of urls) {
-    const messages = await parseAlnavPage(url);
+  // A page that cannot be fetched throws and stops the run. Skipping it would
+  // write a data file with a whole year missing.
+  for (const [position, year] of years.entries()) {
+    const url = alnavUrl(year);
+    console.log(`[ALNAV] Fetching: ${url}`);
+    const messages = parseAlnav(load(await fetchPage(url)), url);
+    console.log(`[ALNAV] Found ${messages.length} messages from ${url}`);
+
+    // The newest year is empty at the start of January. An earlier year never
+    // is, so an empty one means the page no longer reads the way this expects.
+    if (messages.length === 0 && position > 0) {
+      throw new Error(`No ALNAV messages found on ${url}`);
+    }
+
     allMessages.push(...messages);
   }
 
@@ -166,8 +167,8 @@ async function fetchAlnavMessages() {
     throw new Error('Parsed zero ALNAV messages (every page failed or the markup changed)');
   }
 
-  // Sort by publication date (newest first)
-  uniqueMessages.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
+  // Newest first. On the same day the higher message number comes first.
+  uniqueMessages.sort((a, b) => b.pubDate.localeCompare(a.pubDate) || b.id.localeCompare(a.id));
 
   console.log(`[ALNAV] Successfully fetched ${uniqueMessages.length} unique messages`);
 
@@ -201,7 +202,7 @@ const ALNAV_MESSAGES = ${JSON.stringify(messages, null, 2)};
 
 // Metadata
 const ALNAV_META = {
-  sourceUrls: [${years.map(y => `'https://www.mynavyhr.navy.mil/References/Messages/ALNAV-${y}/'`).join(', ')}],
+  sourceUrls: [${years.map(y => `'${alnavUrl(y)}'`).join(', ')}],
   yearsFetched: [${years.join(', ')}],
   yearRange: '${yearRange}',
   generatedAt: '${timestamp}',
@@ -250,4 +251,6 @@ async function main() {
   }
 }
 
-main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main();
+}
