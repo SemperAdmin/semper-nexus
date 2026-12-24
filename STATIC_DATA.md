@@ -62,7 +62,7 @@ grep "Total Records" lib/*.js
 ### Specific Source Fails
 Each script has its own fallback mechanism:
 - **FA Checklists:** 5 fallback proxies
-- **SECNAV:** 3 fallback proxies
+- **SECNAV:** Fetched directly from the Navy's list of instructions on the DONI site
 - **ALNAV:** Fetched directly from the yearly list pages on MyNavyHR
 
 If a specific source consistently fails:

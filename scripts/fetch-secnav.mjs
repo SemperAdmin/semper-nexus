@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 
 /**
- * Fetch SECNAV Directives from Navy Website
+ * Fetch SECNAV instructions from the Navy's DONI site
  *
- * This script fetches SECNAV directives from the Navy DONI SharePoint site
- * and generates a static JavaScript data file for use in the application.
+ * Reads the Navy's own list of instructions, filtered there to the SECNAV
+ * echelon, and writes the active ones to a static JavaScript data file for
+ * the application.
  *
- * Source: https://www.secnav.navy.mil/doni/SECNAV%20Manuals1/Forms/AllItems.aspx
+ * The page does not carry the list as an HTML table. It carries it as data
+ * in a script block (var WPQ1ListData = { "Row": [...], "NextHref": ... }),
+ * 300 rows to a page, with a link to the next page.
+ *
+ * Source: https://www.secnav.navy.mil/doni/Directives/Forms/doniAllInstructions.aspx
  * Target: lib/secnav-data.js
  */
 
@@ -18,9 +23,12 @@ import { load } from './html-query.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const SECNAV_URL = 'https://www.secnav.navy.mil/doni/SECNAV%20Manuals1/Forms/AllItems.aspx?View=%7B71bc9fed-cda6-4e2a-b781-43a972cc6a98%7D&SortField=Effective_x0020_Date&SortDir=Desc';
-const SECNAV_BASE_URL = new URL(SECNAV_URL).origin; // Extract base URL for building full links
+export const SOURCE_URL = 'https://www.secnav.navy.mil/doni/Directives/Forms/doniAllInstructions.aspx?FilterField1=Echelon&FilterValue1=SECNAV';
 const OUTPUT_FILE = join(__dirname, '../lib/secnav-data.js');
+
+// The list is about 320 rows, two pages. A next link that never ends must not
+// keep the job asking forever.
+const MAX_PAGES = 20;
 
 // A scrape returning fewer than this share of the committed record count is
 // treated as partial rather than as real deletions upstream.
@@ -46,155 +54,148 @@ const BROWSER_HEADERS = {
   'Upgrade-Insecure-Requests': '1'
 };
 
-/**
- * Fetch directly from the source
- */
-async function fetchDirect(url) {
-  console.log('[SECNAV] Fetching directly...');
+// Direct fetch only. No third-party relays are used.
+async function fetchSourcePage(url) {
+  const response = await fetch(url, { headers: BROWSER_HEADERS });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} for ${url}`);
+  }
+  return await response.text();
+}
 
-  const methods = [
-    // Method 1: Direct fetch with comprehensive headers
-    async () => {
-      console.log('[SECNAV] Method 1: Direct fetch');
-      const response = await fetch(url, { headers: BROWSER_HEADERS });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
+// Position just past the brace that closes the object opening at `start`.
+// Braces and quotes inside strings do not count.
+function endOfObject(text, start) {
+  let depth = 0;
+  let inString = false;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      if (char === '\\') {
+        index += 1;
+      } else if (char === '"') {
+        inString = false;
+      }
+    } else if (char === '"') {
+      inString = true;
+    } else if (char === '{') {
+      depth += 1;
+    } else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return index + 1;
     }
-  ];
-
-  // Direct fetch only. No third-party relays are used.
-  return await methods[0]();
+  }
+  return -1;
 }
 
 /**
- * Parse SharePoint page and extract SECNAV directives
+ * Read the list data the page carries in its script block.
+ * Returns the object as the site wrote it: Row (the rows) and, when there is
+ * a further page, NextHref.
  */
-async function fetchSecnavDirectives() {
-  console.log('[SECNAV] Fetching data from Navy website...');
-  console.log('[SECNAV] URL:', SECNAV_URL);
-
-  try {
-    // Fetch HTML
-    const html = await fetchDirect(SECNAV_URL);
-
-    // Parse HTML
-    const $ = load(html);
-    const directives = [];
-
-    // SharePoint typically uses specific classes or table structures
-    // Try multiple selectors to find the data table
-    const possibleSelectors = [
-      'table.ms-listviewtable tr',  // Standard SharePoint list view
-      'table[summary*="SECNAV"] tr', // Table with SECNAV in summary
-      '.ms-listviewgrid tr',         // Grid view
-      'table tr',                    // Fallback: any table row
-      '[role="row"]'                 // ARIA role for rows
-    ];
-
-    let rows = null;
-    for (const selector of possibleSelectors) {
-      const foundRows = $(selector);
-      if (foundRows.length > 0) {
-        console.log(`[SECNAV] Found ${foundRows.length} rows using selector: ${selector}`);
-        rows = foundRows;
-        break;
-      }
-    }
-
-    if (!rows || rows.length === 0) {
-      throw new Error('No table rows found in HTML');
-    }
-
-    // Process each row
-    rows.each((index, element) => {
-      try {
-        const $row = $(element);
-
-        // Skip header rows
-        if ($row.find('th').length > 0) return;
-
-        // Try to extract data from cells
-        const cells = $row.find('td');
-        if (cells.length === 0) return;
-
-        // Try to find link (SECNAV directive link)
-        const link = $row.find('a[href*=".pdf"]').first().attr('href') ||
-                    $row.find('a[href*="SECNAV"]').first().attr('href') ||
-                    $row.find('a').first().attr('href');
-
-        if (!link) return; // Skip rows without links
-
-        // Extract title/name from link text or nearby text
-        const title = $row.find('a').first().text().trim() ||
-                     cells.first().text().trim();
-
-        if (!title) return; // Skip rows without title
-
-        // Build full URL using URL constructor (handles absolute, relative, and protocol-relative URLs)
-        const fullLink = new URL(link, SECNAV_BASE_URL).href;
-
-        // Extract SECNAV ID from title or filename
-        const idMatch = title.match(/SECNAV[\s\-_]*[\d.]+[A-Z]*/i) ||
-                       link.match(/SECNAV[\s\-_]*[\d.]+[A-Z]*/i);
-        const id = idMatch ? idMatch[0].replace(/[\s\-_]+/g, ' ').toUpperCase() : title.substring(0, 50);
-
-        // Try to find effective date (look for date patterns in cells)
-        let effectiveDate = null;
-        cells.each((i, cell) => {
-          const cellText = $(cell).text().trim();
-          // Match dates like "01/15/2024", "2024-01-15", "15 Jan 2024"
-          const dateMatch = cellText.match(/\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}|\d{1,2}\s+[A-Za-z]{3}\s+\d{4}/);
-          if (dateMatch && !effectiveDate) {
-            effectiveDate = dateMatch[0];
-          }
-        });
-
-        // Parse date. Fallback to epoch date if invalid to avoid incorrect sorting.
-        let pubDateObj = null;
-        if (effectiveDate) {
-          const parsedDate = new Date(effectiveDate);
-          if (!isNaN(parsedDate.getTime())) {
-            pubDateObj = parsedDate;
-          } else {
-            console.warn(`[SECNAV] Invalid effective date found: "${effectiveDate}" for title: "${title}"`);
-          }
-        }
-
-        // Create subject line
-        const subject = title.replace(/SECNAV[\s\-_]*[\d.]+[A-Z]*\s*[-:]?\s*/i, '').trim() || title;
-
-        // Extract description from additional cells
-        const description = cells.slice(1).map(el => $(el).text().trim()).filter(t => t).join(' - ').substring(0, 500);
-
-        directives.push({
-          id,
-          title,
-          subject,
-          link: fullLink,
-          pubDate: (pubDateObj || new Date(0)).toISOString(), // Use epoch date as fallback
-          description,
-          effectiveDate: effectiveDate || null
-        });
-      } catch (rowError) {
-        // Skip problematic rows
-        console.warn(`[SECNAV] Error processing row ${index}:`, rowError.message);
-      }
-    });
-
-    console.log(`[SECNAV] Successfully parsed ${directives.length} directives`);
-
-    if (directives.length === 0) {
-      throw new Error('Parsed zero directives');
-    }
-
-    // Sort by publication date (newest first)
-    directives.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
-
-    return directives;
-
-  } catch (error) {
-    throw error;
+export function readListData(html) {
+  const opening = /var\s+WPQ\d+ListData\s*=\s*\{/.exec(html);
+  const start = opening ? opening.index + opening[0].length - 1 : -1;
+  const end = opening ? endOfObject(html, start) : -1;
+  if (end === -1) {
+    throw new Error('The page has no list data');
   }
+  const data = JSON.parse(html.slice(start, end));
+  if (!Array.isArray(data.Row)) {
+    throw new Error('The page has no list data rows');
+  }
+  return data;
+}
+
+// The list writes its text as HTML (&amp;, &#39;, &nbsp;).
+const plainText = value => load(`<p>${value || ''}</p>`)('p').text().replace(/\s+/g, ' ').trim();
+
+// The file is named for the instruction number, sometimes with marks around
+// it: "4380.9B .pdf", "1420.3 (SECNAV).pdf", "SECNAVINST 1754.5C.pdf".
+const instructionNumber = fileName => fileName
+  .replace(/\.pdf$/i, '')
+  .replace(/^SECNAVINST\s+/i, '')
+  .replace(/\([^)]*\)/g, '')
+  .replace(/[\s_]+$/, '')
+  .trim();
+
+// "8/28/2018" as "2018-08-28", or '' when it is not a real calendar day.
+function calendarDay(text) {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((text || '').trim());
+  if (!match) return '';
+  const [month, day, year] = match.slice(1).map(Number);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  const real = probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
+  return real ? probe.toISOString().slice(0, 10) : '';
+}
+
+// "/doni/Directives/05000 General Management Security and Safety Services/..."
+const categoryOf = fileRef => (fileRef.split('/')[3] || '').replace(/^\d+\s+/, '').trim();
+
+/**
+ * Turn the list data into the application's records: active SECNAV
+ * instructions only.
+ */
+export function parseSecnav(listData) {
+  const directives = [];
+  for (const row of listData.Row) {
+    if (row.Echelon !== 'SECNAV' || row.Status !== 'Active') continue;
+    const number = instructionNumber(row.FileLeafRef || '');
+    if (!number) continue;
+    const id = `SECNAVINST ${number}`;
+    const subject = plainText(row.Subject) || id;
+    const day = calendarDay(row.Effective_x0020_Date);
+    const sponsor = plainText(row.Sponsor);
+    // The file's path on the site. A row without one still names an instruction,
+    // so it is kept and points at the list.
+    const fileRef = row.FileRef || '';
+    directives.push({
+      id,
+      title: `${id} - ${subject}`,
+      subject,
+      link: fileRef ? new URL(fileRef, SOURCE_URL).href : SOURCE_URL,
+      // A calendar day with no time zone, so every browser shows the same day.
+      pubDate: `${day || '1970-01-01'}T00:00:00`,
+      description: sponsor ? `Sponsor: ${sponsor}` : '',
+      category: categoryOf(fileRef),
+      effectiveDate: day
+    });
+  }
+  return directives;
+}
+
+/**
+ * Read every page of the list.
+ * A page that cannot be fetched or read throws, so part of the list is never
+ * taken for the whole.
+ */
+export async function fetchSecnavDirectives({ fetchPage = fetchSourcePage } = {}) {
+  const byId = new Map();
+  let url = SOURCE_URL;
+  let pages = 0;
+
+  while (url) {
+    if (pages === MAX_PAGES) {
+      throw new Error(`The list has more than ${MAX_PAGES} pages; stopping`);
+    }
+    pages += 1;
+    console.log(`[SECNAV] Fetching page ${pages}: ${url}`);
+    const data = readListData(await fetchPage(url));
+    const directives = parseSecnav(data);
+    console.log(`[SECNAV] Page ${pages}: ${data.Row.length} rows, ${directives.length} active SECNAV instructions`);
+    for (const directive of directives) {
+      if (!byId.has(directive.id)) byId.set(directive.id, directive);
+    }
+    url = data.NextHref ? new URL(data.NextHref, SOURCE_URL).href : null;
+  }
+
+  if (byId.size === 0) {
+    throw new Error('Parsed zero directives');
+  }
+
+  // Newest first; same day in number order, so the order never depends on the page.
+  return [...byId.values()].sort((a, b) =>
+    b.pubDate.localeCompare(a.pubDate) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -202,12 +203,13 @@ async function fetchSecnavDirectives() {
  */
 async function generateDataFile(directives) {
   const timestamp = new Date().toISOString();
+  const categories = [...new Set(directives.map(directive => directive.category))];
 
   const fileContent = `/**
  * SECNAV Directives Data
  *
- * Auto-generated from Navy DONI SharePoint Site
- * Source: ${SECNAV_URL}
+ * Active SECNAV instructions from DONI (Department of the Navy Issuances)
+ * Source: ${SOURCE_URL}
  * Generated: ${timestamp}
  * Total Records: ${directives.length}
  *
@@ -220,9 +222,10 @@ const SECNAV_DIRECTIVES = ${JSON.stringify(directives, null, 2)};
 
 // Metadata
 const SECNAV_META = {
-  sourceUrl: '${SECNAV_URL}',
+  sourceUrl: '${SOURCE_URL}',
   generatedAt: '${timestamp}',
   totalRecords: ${directives.length},
+  categories: ${JSON.stringify(categories)},
   lastUpdate: '${timestamp}'
 };
 
@@ -268,4 +271,6 @@ async function main() {
   }
 }
 
-main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main();
+}
