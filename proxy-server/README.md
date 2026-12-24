@@ -74,6 +74,30 @@ Example: GET /api/alnav/2025
 GET /api/navy-directives
 ```
 
+### NAVMC Forms and DoD Issuances
+```
+GET /api/navmc-forms?page=1&pageSize=100
+GET /api/dodi?page=1&pageSize=100
+```
+
+### When a source site fails
+
+The feed routes (`/api/navmc-forms`, `/api/dodi`, `/api/navy-directives`)
+report what happened at the source. They never reuse the source's status as
+their own.
+
+| Response | Meaning |
+|---|---|
+| `503`, `"upstream": "unreachable"` | The source did not answer: DNS failure, refused connection, or timeout. |
+| `502`, `"upstream": "refused"` | The source answered with a 4xx, or its firewall returned a "Request Rejected" page. `upstreamStatus` carries the source's status when there is one. |
+| `502`, `"upstream": "failed"` | The source answered with a 5xx. |
+
+`/api/navmc-forms` keeps its last good copy. If a refresh fails, it serves that
+copy with `"stale": true` and the real `cacheAgeMs`. After a failed refresh it
+waits five minutes before trying the source again, and a `503` carries a
+`Retry-After` header. The copy lives in memory, so a restart or deploy during
+an outage leaves nothing to serve until the source returns.
+
 ### Generic Proxy (Restricted to Navy domains)
 ```
 GET /api/proxy?url=<encoded-url>

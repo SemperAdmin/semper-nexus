@@ -170,6 +170,28 @@ app.get('/api/alnav/:year', async (req, res) => {
   }
 });
 
+// How a failed call to a source site is reported to our caller.
+// The source's status is never reused as ours: a 403 from the source read as
+// this proxy forbidding the caller, and a DNS failure read as a bug here.
+//   no response at all (DNS, connect, timeout)  -> 503, upstream: unreachable
+//   the source answered with an error status    -> 502, upstream: refused|failed
+function upstreamFailure(error) {
+  const status = error.response?.status;
+  if (!status) {
+    return { status: 503, body: { upstream: 'unreachable', upstreamCode: error.code || null } };
+  }
+  return {
+    status: 502,
+    body: { upstream: status >= 500 ? 'failed' : 'refused', upstreamStatus: status }
+  };
+}
+
+// Some source sites sit behind a firewall that refuses a request with a short
+// "Request Rejected" page and status 200. That page is a refusal, not content.
+function isRejectionPage(body) {
+  return typeof body === 'string' && body.length < 4096 && /<title>\s*Request Rejected\s*<\/title>/i.test(body);
+}
+
 // Proxy endpoint for SECNAV/OPNAV directives
 app.get('/api/navy-directives', async (req, res) => {
   const url = 'https://www.secnav.navy.mil/doni/Directives/Forms/Secnav%20Current.aspx';
@@ -185,12 +207,24 @@ app.get('/api/navy-directives', async (req, res) => {
       }
     });
 
+    if (isRejectionPage(response.data)) {
+      console.error('Error fetching SECNAV: the source firewall rejected the request');
+      return res.status(502).json({
+        error: 'Failed to fetch SECNAV data',
+        message: 'The source site refused the request',
+        upstream: 'refused',
+        url: url
+      });
+    }
+
     res.type('html').send(response.data);
   } catch (error) {
     console.error(`Error fetching SECNAV: ${error.message}`);
-    res.status(error.response?.status || 500).json({
+    const failure = upstreamFailure(error);
+    res.status(failure.status).json({
       error: 'Failed to fetch SECNAV data',
       message: error.message,
+      ...failure.body,
       url: url
     });
   }
@@ -210,13 +244,19 @@ app.get('/api/navy-directives', async (req, res) => {
 const NAVMC_UPSTREAM_BASE = 'https://dso.dla.mil/DONNavyForms-RequestService/api/forms/search';
 const NAVMC_UPSTREAM_PAGE_SIZE = 100; // DLA caps at 100 per page
 const NAVMC_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+// After a failed refresh, wait this long before trying the source again.
+// Until then visitors get the last good copy, or the same failure, at once.
+const NAVMC_RETRY_AFTER_MS = 5 * 60 * 1000;
 
-let navmcCache = {
+const emptyNavmcCache = () => ({
   fetchedAt: 0,
   items: null,
   totalUpstream: 0,
-  inFlight: null
-};
+  inFlight: null,
+  failedAt: 0,
+  lastFailure: null
+});
+let navmcCache = emptyNavmcCache();
 
 function buildNavmcUpstream(page, pageSize) {
   return `${NAVMC_UPSTREAM_BASE}?SearchQuery=NAVMC&Page=${page}&PageSize=${pageSize}&SortBy=FormNumber&SortOrder=Ascending`;
@@ -299,10 +339,10 @@ async function refreshNavmcCache() {
   const deduped = Array.from(byFormNumber.values());
 
   navmcCache = {
+    ...emptyNavmcCache(),
     fetchedAt: Date.now(),
     items: deduped,
-    totalUpstream: totalCount,
-    inFlight: null
+    totalUpstream: totalCount
   };
 
   console.log(`[NAVMC] Cache refreshed in ${Date.now() - t0}ms - ${deduped.length} unique NAVMC-numbered (${navmcOnly.length} pre-dedup) of ${allRecords.length} fetched (${totalCount} reported)`);
@@ -313,12 +353,30 @@ async function getNavmcCache() {
   const fresh = navmcCache.items && (Date.now() - navmcCache.fetchedAt) < NAVMC_CACHE_TTL_MS;
   if (fresh) return navmcCache;
 
+  // The source failed a moment ago. Do not make every visitor wait on another
+  // attempt: serve the last good copy if there is one, else the same failure.
+  const coolingDown = navmcCache.lastFailure &&
+    (Date.now() - navmcCache.failedAt) < NAVMC_RETRY_AFTER_MS;
+  if (coolingDown) {
+    if (navmcCache.items) return navmcCache;
+    throw navmcCache.lastFailure;
+  }
+
   // Coalesce concurrent refreshes - only one upstream scan at a time.
   if (navmcCache.inFlight) return navmcCache.inFlight;
 
-  navmcCache.inFlight = refreshNavmcCache().finally(() => {
-    if (navmcCache.inFlight) navmcCache.inFlight = null;
-  });
+  navmcCache.inFlight = refreshNavmcCache()
+    .catch(error => {
+      // An expired copy beats no list at all. The route marks it stale.
+      console.error(`[NAVMC] Refresh failed: ${error.message}`);
+      navmcCache.failedAt = Date.now();
+      navmcCache.lastFailure = error;
+      if (navmcCache.items) return navmcCache;
+      throw error;
+    })
+    .finally(() => {
+      navmcCache.inFlight = null;
+    });
   return navmcCache.inFlight;
 }
 
@@ -344,13 +402,19 @@ app.get('/api/navmc-forms', async (req, res) => {
       sourceCount: cache.totalUpstream,
       filteredCount: totalCount,
       cacheAgeMs: Date.now() - cache.fetchedAt,
+      // true when the source is down and this is the last good copy
+      stale: (Date.now() - cache.fetchedAt) >= NAVMC_CACHE_TTL_MS,
       collection: slice
     });
   } catch (error) {
     console.error(`[NAVMC] Error: ${error.message}`);
-    res.status(error.response?.status || 500).json({
+    const failure = upstreamFailure(error);
+    const waitMs = NAVMC_RETRY_AFTER_MS - (Date.now() - navmcCache.failedAt);
+    if (waitMs > 0) res.set('Retry-After', String(Math.ceil(waitMs / 1000)));
+    res.status(failure.status).json({
       error: 'Failed to fetch NAVMC forms',
-      message: error.message
+      message: error.message,
+      ...failure.body
     });
   }
 });
@@ -364,11 +428,18 @@ const DODI_UPSTREAM_URL = 'https://www.esd.whs.mil/Directives/issuances/dodi/';
 const DODI_BASE_URL = 'https://www.esd.whs.mil';
 const DODI_CACHE_TTL_MS = 60 * 60 * 1000;
 
-let dodiCache = {
+const emptyDodiCache = () => ({
   fetchedAt: 0,
   items: null,
   inFlight: null
-};
+});
+let dodiCache = emptyDodiCache();
+
+// Test hook: forget both feed caches so a test starts from a cold instance.
+function resetFeedCaches() {
+  navmcCache = emptyNavmcCache();
+  dodiCache = emptyDodiCache();
+}
 
 async function refreshDodiCache() {
   const t0 = Date.now();
@@ -466,9 +537,11 @@ app.get('/api/dodi', async (req, res) => {
     });
   } catch (error) {
     console.error(`[DODI] Error: ${error.message}`);
-    res.status(error.response?.status || 500).json({
+    const failure = upstreamFailure(error);
+    res.status(failure.status).json({
       error: 'Failed to fetch DoDI issuances',
-      message: error.message
+      message: error.message,
+      ...failure.body
     });
   }
 });
@@ -575,4 +648,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, upstream, MAX_UPSTREAM_BYTES };
+module.exports = { app, upstream, MAX_UPSTREAM_BYTES, resetFeedCaches };

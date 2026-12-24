@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
-const { app, upstream, MAX_UPSTREAM_BYTES } = require('../server.js');
+const { app, upstream, MAX_UPSTREAM_BYTES, resetFeedCaches } = require('../server.js');
 
 let server;
 let base;
@@ -77,4 +77,125 @@ test('an oversized upstream response is refused', async () => {
 test('the generic proxy still refuses other hosts', async () => {
   const res = await fetch(`${base}/api/proxy?url=${encodeURIComponent('https://example.com/')}`);
   assert.strictEqual(res.status, 403);
+});
+
+// --- Feed failure handling --------------------------------------------------
+// The three feed routes report what happened at the source site. They never
+// reuse the source's status as their own, and never pass a refusal page on as
+// a success.
+
+const HOUR = 60 * 60 * 1000;
+const RETRY_WINDOW = 5 * 60 * 1000;
+const navmcPage = {
+  data: {
+    totalCount: 2,
+    totalPages: 1,
+    collection: [
+      { formNumber: 'NAVMC 10', status: 'Active' },
+      { formNumber: 'NAVMC 11', status: 'Active' }
+    ]
+  }
+};
+const sourceUnreachable = () =>
+  Object.assign(new Error('getaddrinfo ENOTFOUND dso.dla.mil'), { code: 'ENOTFOUND' });
+const sourceRefused = (status) =>
+  Object.assign(new Error(`Request failed with status code ${status}`), { response: { status } });
+
+test('NAVMC: with no copy to fall back on, an unreachable source is a 503', async (t) => {
+  resetFeedCaches();
+  let calls = 0;
+  t.mock.method(upstream, 'get', async () => { calls += 1; throw sourceUnreachable(); });
+
+  const res = await fetch(`${base}/api/navmc-forms`);
+  const body = await res.json();
+  assert.strictEqual(res.status, 503);
+  assert.strictEqual(body.upstream, 'unreachable');
+  assert.strictEqual(body.upstreamCode, 'ENOTFOUND');
+
+  // The next visitor does not wait on another attempt inside the retry window.
+  const again = await fetch(`${base}/api/navmc-forms`);
+  assert.strictEqual(again.status, 503);
+  assert.strictEqual(calls, 1);
+  assert.ok(Number(again.headers.get('retry-after')) > 0);
+});
+
+test('NAVMC: an expired copy is served, marked stale, while the source is down', async (t) => {
+  resetFeedCaches();
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+  let calls = 0;
+  let down = false;
+  t.mock.method(upstream, 'get', async () => {
+    calls += 1;
+    if (down) throw sourceUnreachable();
+    return navmcPage;
+  });
+
+  const fresh = await (await fetch(`${base}/api/navmc-forms`)).json();
+  assert.strictEqual(fresh.totalCount, 2);
+  assert.strictEqual(fresh.stale, false);
+
+  // The copy expires and the source goes away.
+  down = true;
+  t.mock.timers.setTime(start + HOUR + 60000);
+  const res = await fetch(`${base}/api/navmc-forms`);
+  const stale = await res.json();
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(stale.totalCount, 2);
+  assert.strictEqual(stale.stale, true);
+  assert.ok(stale.cacheAgeMs > HOUR);
+  assert.strictEqual(calls, 2);
+
+  // Inside the retry window the stale copy is served with no new attempt.
+  const held = await (await fetch(`${base}/api/navmc-forms`)).json();
+  assert.strictEqual(held.stale, true);
+  assert.strictEqual(calls, 2);
+
+  // After the window the source is tried again; a recovery replaces the copy.
+  down = false;
+  t.mock.timers.setTime(start + HOUR + 60000 + RETRY_WINDOW + 1000);
+  const back = await (await fetch(`${base}/api/navmc-forms`)).json();
+  assert.strictEqual(back.stale, false);
+  assert.strictEqual(calls, 3);
+  resetFeedCaches();
+});
+
+test('NAVMC: a refusal by the source is a 502, not the source status', async (t) => {
+  resetFeedCaches();
+  t.mock.method(upstream, 'get', async () => { throw sourceRefused(403); });
+  const res = await fetch(`${base}/api/navmc-forms`);
+  const body = await res.json();
+  assert.strictEqual(res.status, 502);
+  assert.strictEqual(body.upstream, 'refused');
+  assert.strictEqual(body.upstreamStatus, 403);
+  resetFeedCaches();
+});
+
+test('DoDI: a refusal by the source is a 502, not this proxy forbidding the caller', async (t) => {
+  resetFeedCaches();
+  t.mock.method(upstream, 'get', async () => { throw sourceRefused(403); });
+  const res = await fetch(`${base}/api/dodi`);
+  const body = await res.json();
+  assert.strictEqual(res.status, 502);
+  assert.strictEqual(body.upstream, 'refused');
+  assert.strictEqual(body.upstreamStatus, 403);
+  resetFeedCaches();
+});
+
+test('Navy directives: a firewall rejection page is not passed on as a success', async (t) => {
+  const rejection = '<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. ' +
+    'Please consult with your administrator.<br><br>Your support ID is: &lt;123&gt;</body></html>';
+  t.mock.method(upstream, 'get', async () => ({ status: 200, data: rejection }));
+  const res = await fetch(`${base}/api/navy-directives`);
+  const body = await res.json();
+  assert.strictEqual(res.status, 502);
+  assert.strictEqual(body.upstream, 'refused');
+});
+
+test('Navy directives: a real listing page still passes through', async (t) => {
+  const page = '<!DOCTYPE html><html><head><title>SECNAV Current</title></head><body><table><tr><td>SECNAVINST 5210.8F</td></tr></table></body></html>';
+  t.mock.method(upstream, 'get', async () => ({ status: 200, data: page }));
+  const res = await fetch(`${base}/api/navy-directives`);
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(await res.text(), page);
 });
