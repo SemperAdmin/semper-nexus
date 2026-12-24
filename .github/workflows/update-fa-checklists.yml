@@ -75,7 +75,19 @@ jobs:
         id: fetch
         run: |
           echo "🔄 Fetching static data..."
-          npm run fetch-static
+
+          # Each source runs on its own. A source that fails leaves its data
+          # file as it was and is reported at the end of the job. It does not
+          # stop the other sources from being refreshed and committed.
+          failed=""
+          for task in fetch-fa fetch-cmr fetch-dodi fetch-dd-forms generate-secnav fetch-alnav; do
+            echo "::group::npm run $task"
+            if ! npm run "$task"; then
+              failed="$failed $task"
+            fi
+            echo "::endgroup::"
+          done
+          echo "failed=${failed# }" >> $GITHUB_OUTPUT
 
           # Check if any files were updated
           if git diff --quiet -- $DATA_FILES; then
@@ -135,6 +147,15 @@ jobs:
           # trigger at the top lists scripts and this file, not lib/.
           git push
 
+      # After the commit, so the sources that did refresh are already saved.
+      - name: Fail the run if a source was not refreshed
+        if: steps.fetch.outputs.failed != ''
+        env:
+          FAILED: ${{ steps.fetch.outputs.failed }}
+        run: |
+          echo "::error::Not refreshed, data files left as they were: $FAILED"
+          exit 1
+
       - name: Create summary
         if: always()
         run: |
@@ -168,10 +189,17 @@ jobs:
 
       - name: Notify on failure
         if: failure()
+        env:
+          NOT_REFRESHED: ${{ steps.fetch.outputs.failed }}
         run: |
           echo "## ❌ Static Data Update Failed" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "The automated update encountered an error." >> $GITHUB_STEP_SUMMARY
+          if [ -n "$NOT_REFRESHED" ]; then
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "**Not refreshed (data left as it was):** $NOT_REFRESHED" >> $GITHUB_STEP_SUMMARY
+            echo "The other sources were refreshed and committed as usual." >> $GITHUB_STEP_SUMMARY
+          fi
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Possible causes:**" >> $GITHUB_STEP_SUMMARY
           echo "- Source websites (IGMC, SECNAV, or Navy) are down or blocking requests" >> $GITHUB_STEP_SUMMARY

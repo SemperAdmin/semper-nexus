@@ -9,22 +9,24 @@ Several lists in Semper Nexus are not fetched when a user opens the site. They a
 | `fetch-dodi.mjs` | `npm run fetch-dodi` | `lib/dodi-data.js` | DoD issuances; same guard, same fallback |
 | `fetch-dd-forms.mjs` | `npm run fetch-dd-forms` | `lib/dd-forms-data.js` | DD forms listing pages |
 | `fetch-secnav.mjs`, `generate-secnav-data.mjs` | `npm run fetch-secnav`, `npm run generate-secnav` | `lib/secnav-data.js` | SECNAV directives |
-| `fetch-alnav.mjs`, `generate-alnav-data.mjs` | `npm run fetch-alnav`, `npm run generate-alnav` | `lib/alnav-data.js` | ALNAV messages |
+| `fetch-alnav.mjs` | `npm run fetch-alnav` | `lib/alnav-data.js` | ALNAV messages, read from the yearly list pages on MyNavyHR: the current year and the two before it. Stops without writing if a page cannot be fetched, if an earlier year comes back empty, or if the result is sharply smaller than the committed data. |
 | `fetch-how-to-videos.mjs` | `npm run fetch-videos` | `lib/how-to-videos.js` | Reads a local video catalog that is not part of this repository |
 
 Combined commands:
 
-- `npm run generate-static` runs the SECNAV and ALNAV generators; `npm run update-data` does the same.
-- `npm run fetch-static` (also `fetch-all`) runs the FA checklist, court-martial, DoDI and DD forms fetches, then the SECNAV and ALNAV generators.
+- `npm run generate-static` runs the SECNAV generator; `npm run update-data` does the same.
+- `npm run fetch-static` (also `fetch-all`) runs the FA checklist, court-martial, DoDI and DD forms fetches, then the SECNAV generator, then the ALNAV fetch.
 - `npm run update-vendor` copies DOMPurify and the web-vitals library from `node_modules` into `vendor/`. Run it after updating those dependencies.
 
 ## Scheduled refresh
 
-The **Update Static Data** workflow (`.github/workflows/update-fa-checklists.yml`) runs every two days and on demand. It runs `npm run fetch-static` and commits every data file that step rewrites: FA checklists, court-martial, DoDI, DD forms, SECNAV and ALNAV. The list of files is the `DATA_FILES` value at the top of the job; the change check and the commit both read it.
+The **Update Static Data** workflow (`.github/workflows/update-fa-checklists.yml`) runs every two days and on demand. It runs each script that `npm run fetch-static` runs and commits every data file they rewrite: FA checklists, court-martial, DoDI, DD forms, SECNAV and ALNAV. The list of files is the `DATA_FILES` value at the top of the job; the change check and the commit both read it.
 
-Until 24 December 2026 the workflow committed only the FA checklist, SECNAV and ALNAV files, on the understanding that the court-martial, DoDI and DD forms sources refuse GitHub Actions runners. In practice the runs on 4, 9, 23 and 24 December 2026 each fetched all three from a runner, and the results were discarded. If a source starts refusing runners again, its script exits non-zero, the run fails, nothing is committed, and the committed data stays in place. Run that script from a workstation and commit the file.
+Until 24 December 2026 the workflow committed only the FA checklist, SECNAV and ALNAV files, on the understanding that the court-martial, DoDI and DD forms sources refuse GitHub Actions runners. In practice the runs on 4, 9, 23 and 24 December 2026 each fetched all three from a runner, and the results were discarded. If a source starts refusing runners again, its script exits non-zero and leaves its data file as it was. Run that script from a workstation and commit the file.
 
-The scripts run as one chain, so one failed fetch stops the ones after it.
+The workflow runs the scripts one at a time and carries on past a failure. The sources that did refresh are committed, and then the run is marked failed and names the ones that did not. Run from a workstation, `npm run fetch-static` is still one chain and stops at the first failure.
+
+Until 24 December 2026 the ALNAV file was not fetched. It came from a generator that wrote placeholder entries: an estimated number of messages per year, each with a generic subject, a date spread evenly through the year and a guessed file link. `fetch-alnav.mjs` existed but looked for the message number in the link text, where the page does not put it, and found nothing. The generator is gone, and every ALNAV record now comes from a row on the Navy's list pages.
 
 ## From a data commit to a visitor
 
