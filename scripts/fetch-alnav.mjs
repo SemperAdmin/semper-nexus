@@ -79,11 +79,17 @@ const clean = text => (text || '').replace(/\s+/g, ' ').trim();
 // become today's date.
 function calendarDay(text) {
   const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
-  const [month, day, year] = match ? match.slice(1).map(Number) : [];
-  if (!match || month < 1 || month > 12 || day < 1 || day > 31) {
-    return '1970-01-01T00:00:00';
+  if (match) {
+    const [month, day, year] = match.slice(1).map(Number);
+    // Build the date and read it back. A day the month does not have, such
+    // as 2/30, comes back as a different day and is turned away here; a
+    // browser would quietly read it as 2 March.
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    if (probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day) {
+      return `${probe.toISOString().slice(0, 10)}T00:00:00`;
+    }
   }
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T00:00:00`;
+  return '1970-01-01T00:00:00';
 }
 
 /**

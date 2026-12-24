@@ -88,12 +88,14 @@ test('a short message number is padded to three digits', () => {
 test('a date that cannot be read becomes 1 January 1970, never today', () => {
   const messages = parse(
     row('004/26', fileLink('ALN26004.txt', 'SUBJECT'), 'TBD'),
-    row('005/26', fileLink('ALN26005.txt', 'SUBJECT'), '13/45/2026')
+    row('005/26', fileLink('ALN26005.txt', 'SUBJECT'), '13/45/2026'),
+    // A day the month does not have. A browser would read it as 2 March.
+    row('006/26', fileLink('ALN26006.txt', 'SUBJECT'), '2/30/2026')
   );
 
   // The app turns a date it cannot read into today's date, which would pin
   // the message to the top of the list.
-  assert.deepEqual(messages.map(m => m.pubDate), ['1970-01-01T00:00:00', '1970-01-01T00:00:00']);
+  assert.deepEqual(messages.map(m => m.pubDate), ['1970-01-01T00:00:00', '1970-01-01T00:00:00', '1970-01-01T00:00:00']);
 });
 
 test('the header row, the year menu and rows that are not messages are left out', () => {
