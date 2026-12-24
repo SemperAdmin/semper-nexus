@@ -95,7 +95,7 @@ If you need to add a new static data source:
 1. Create a fetch script in `scripts/fetch-yourdata.mjs`
 2. Follow the pattern from existing scripts:
    - Multiple fallback proxies
-   - Cheerio for HTML parsing
+   - `load` from `scripts/html-query.mjs` for HTML parsing
    - Fail-safe on failure (existing data is left untouched)
 3. Generate a static file in `lib/yourdata.js`
 4. Add npm script to `package.json`
@@ -105,7 +105,15 @@ If you need to add a new static data source:
 ## Dependencies
 
 The fetch scripts require:
-- `cheerio` - HTML parsing
+- `parse5` and `parse5-htmlparser2-tree-adapter` - HTML parsing
+- `css-select` - CSS selector matching
+- `domutils` - text extraction
+
+The scripts reach these through `scripts/html-query.mjs`, which offers the few
+jQuery-style calls they use (`find`, `children`, `eq`, `text`, `attr` and so on).
+It replaced `cheerio`, whose latest release pins parser packages with open
+high-severity advisories and does not run on the patched ones. Add a method there,
+with a test in `test/html-query.test.mjs`, rather than adding `cheerio` back.
 
 Install with: `npm install`
 

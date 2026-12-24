@@ -85,12 +85,11 @@ async function fetchFAChecklists() {
   console.log('[FA Checklists] URL:', SOURCE_URL);
 
   try {
-    // Dynamic import of cheerio (ESM)
-    const cheerio = await import('cheerio');
+    const { load } = await import('./html-query.mjs');
 
     // Try multiple fetch methods
     const html = await fetchDirect(SOURCE_URL);
-    const $ = cheerio.load(html);
+    const $ = load(html);
 
     // Find the table with class JCSDashboard
     const table = $('.JCSDashboard');

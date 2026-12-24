@@ -79,11 +79,10 @@ async function parseAlnavPage(url) {
   console.log(`[ALNAV] Fetching: ${url}`);
 
   try {
-    // Dynamic import of cheerio
-    const cheerio = await import('cheerio');
+    const { load } = await import('./html-query.mjs');
 
     const html = await fetchPage(url);
-    const $ = cheerio.load(html);
+    const $ = load(html);
 
     const messages = [];
 
