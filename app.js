@@ -180,11 +180,12 @@ function getDodFmrUrls() {
 }
 
 // DD Forms and DoD Issuances (DoDI) are static types since 15 Sep 2026:
-// lib/dd-forms-data.js and lib/dodi-data.js, refreshed from a workstation by
-// npm run fetch-dd-forms and npm run fetch-dodi. The runtime fetch from
-// esd.whs.mil failed for every user: the site sends no CORS header, the Render
-// proxy's domain allowlist excludes esd.whs.mil, and Akamai returns 403 to
-// datacenter ranges. See scripts/fetch-dodi.mjs.
+// lib/dd-forms-data.js and lib/dodi-data.js, refreshed by the Update Static
+// Data workflow, or from a workstation by npm run fetch-dd-forms and
+// npm run fetch-dodi when the source refuses the workflow's runner. The
+// runtime fetch from esd.whs.mil failed for every user: the site sends no CORS
+// header, the Render proxy's domain allowlist excludes esd.whs.mil, and Akamai
+// returns 403 to datacenter ranges. See scripts/fetch-dodi.mjs.
 
 // Custom Proxy Server Configuration
 // All cross-origin fetches go through the project's own relay on Render.

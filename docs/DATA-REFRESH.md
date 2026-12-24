@@ -5,8 +5,8 @@ Several lists in Semper Nexus are not fetched when a user opens the site. They a
 | Script | Command | Writes | Notes |
 |---|---|---|---|
 | `fetch-fa-checklists.mjs` | `npm run fetch-fa` | `lib/fa-checklists.js` | IGMC functional area checklists |
-| `fetch-court-martial.mjs` | `npm run fetch-cmr` | `lib/court-martial-data.js` | Run locally; the source site refuses GitHub Actions runners. Keeps the committed data if the scrape is empty or sharply smaller. |
-| `fetch-dodi.mjs` | `npm run fetch-dodi` | `lib/dodi-data.js` | DoD issuances; run locally for the same reason |
+| `fetch-court-martial.mjs` | `npm run fetch-cmr` | `lib/court-martial-data.js` | Keeps the committed data if the scrape is empty or sharply smaller. If the source site refuses GitHub Actions runners, run it locally. |
+| `fetch-dodi.mjs` | `npm run fetch-dodi` | `lib/dodi-data.js` | DoD issuances; same guard, same fallback |
 | `fetch-dd-forms.mjs` | `npm run fetch-dd-forms` | `lib/dd-forms-data.js` | DD forms listing pages |
 | `fetch-secnav.mjs`, `generate-secnav-data.mjs` | `npm run fetch-secnav`, `npm run generate-secnav` | `lib/secnav-data.js` | SECNAV directives |
 | `fetch-alnav.mjs`, `generate-alnav-data.mjs` | `npm run fetch-alnav`, `npm run generate-alnav` | `lib/alnav-data.js` | ALNAV messages |
@@ -20,6 +20,10 @@ Combined commands:
 
 ## Scheduled refresh
 
-The **Update Static Data** workflow (`.github/workflows/update-fa-checklists.yml`) runs every two days and on demand. It runs `npm run fetch-static` and, if the FA checklist, SECNAV or ALNAV files changed, commits them. Court-martial, DoDI and DD forms data are not committed by that workflow and are refreshed from a workstation.
+The **Update Static Data** workflow (`.github/workflows/update-fa-checklists.yml`) runs every two days and on demand. It runs `npm run fetch-static` and commits every data file that step rewrites: FA checklists, court-martial, DoDI, DD forms, SECNAV and ALNAV. The list of files is the `DATA_FILES` value at the top of the job; the change check and the commit both read it.
+
+Until 24 December 2026 the workflow committed only the FA checklist, SECNAV and ALNAV files, on the understanding that the court-martial, DoDI and DD forms sources refuse GitHub Actions runners. In practice the runs on 4, 9, 23 and 24 December 2026 each fetched all three from a runner, and the results were discarded. If a source starts refusing runners again, its script exits non-zero, the run fails, nothing is committed, and the committed data stays in place. Run that script from a workstation and commit the file.
+
+The scripts run as one chain, so one failed fetch stops the ones after it. The commit message carries a skip marker, so a data commit does not start the Pages deploy; the new data reaches the site with the next deploy.
 
 See [STATIC_DATA.md](../STATIC_DATA.md) and [scripts/README.md](../scripts/README.md) for the per-script behavior.
