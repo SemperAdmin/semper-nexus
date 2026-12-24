@@ -28,7 +28,7 @@ The scripts run as one chain, so one failed fetch stops the ones after it.
 
 ## From a data commit to a visitor
 
-- The data commit is an ordinary push to `main`, so it starts the same workflows as any other push: the Pages deploy, the GenAI build guard and the GitLab mirror. Its message must not carry a skip marker. Until 24 December 2026 it did, and refreshed data waited on `main` for the next unrelated push.
+- The data commit is an ordinary push to `main`, so it starts the same workflows as any other push: the Pages deploy and the GenAI build guard. The GitLab mirror workflow also runs on pushes, but it is currently disabled in the repository's Actions settings. Its message must not carry a skip marker. Until 24 December 2026 it did, and refreshed data waited on `main` for the next unrelated push.
 - The data commit cannot start the Update Static Data workflow again. That workflow's push trigger lists scripts and its own file, not `lib/`.
 - The service worker (`service-worker.js`) takes every `lib/` data file from the network first and falls back to its cached copy offline. These files are deployed under the same URL every time, with no `?v=` stamp, so a cache-first rule held a returning visitor on the copy from their first visit. `test/service-worker.test.mjs` checks that every file in the job's `DATA_FILES` list is fetched network-first.
 - The cloud.gov copy of the site is deployed by hand and gets new data only then.
