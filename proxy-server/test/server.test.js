@@ -182,6 +182,116 @@ test('DoDI: a refusal by the source is a 502, not this proxy forbidding the call
   resetFeedCaches();
 });
 
+// The DoDI listing is one HTML table. These tests pin how its rows become
+// records, so that changing the HTML parser cannot alter the feed unnoticed.
+
+const dodiRow = (cls, ...cells) => `<tr class="${cls}">${cells.map(cell => `<td>${cell}</td>`).join('')}</tr>`;
+const dodiPage = (...rows) => '<!doctype html><html><body><table class="dnnGrid">' +
+  '<tr class="dnnGridHeader"><th>Issuance #</th><th>Date</th><th>Subject</th><th>CH #</th><th>CH Date</th><th>Memo</th><th>OPR</th></tr>' +
+  rows.join('\n') + '</table></body></html>';
+const dodiFrom = async (t, html, query = '') => {
+  resetFeedCaches();
+  t.mock.method(upstream, 'get', async () => ({ status: 200, data: html }));
+  const res = await fetch(`${base}/api/dodi${query}`);
+  const body = await res.json();
+  resetFeedCaches();
+  return { res, body };
+};
+
+test('DoDI: an issuance row becomes a record with its link resolved', async (t) => {
+  const { res, body } = await dodiFrom(t, dodiPage(
+    dodiRow('dnnGridItem',
+      '<a href="/Portals/54/Documents/DD/issuances/dodi/100001p.pdf?ver=2019-06-04">DoDI&nbsp;1000.01</a>',
+      ' 4/16/2012 ', 'ID Cards &amp; the\n   Geneva   Conventions &ndash; policy', 'CH 2', '6/4/2018', '', 'USW(P&amp;R)'),
+    dodiRow('dnnGridAltItem',
+      '<a href="//www.esd.whs.mil/protocol-relative.pdf"> DoDI   3000.03 </a><a href="second.pdf">second</a>',
+      '2/2/2021', 'Two links', '1', '3/3/2022', 'memo text', 'USD(A&amp;S)', 'an eighth cell'),
+    dodiRow('dnnGridItem',
+      '<b><a href="?page=2#frag"><span>DoDI</span> <i>6000.06</i></a></b>',
+      '6/6/2021', 'Relative link', '', '', '', 'W')
+  ));
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(body.collection, [
+    {
+      id: 'DoDI 1000.01',
+      link: 'https://www.esd.whs.mil/Portals/54/Documents/DD/issuances/dodi/100001p.pdf?ver=2019-06-04',
+      issuanceDate: '4/16/2012',
+      subject: 'ID Cards & the Geneva Conventions \u2013 policy',
+      chNumber: 'CH 2',
+      chDate: '6/4/2018',
+      relatedMemo: '',
+      opr: 'USW(P&R)'
+    },
+    {
+      id: 'DoDI 3000.03',
+      link: 'https://www.esd.whs.mil/protocol-relative.pdf',
+      issuanceDate: '2/2/2021',
+      subject: 'Two links',
+      chNumber: '1',
+      chDate: '3/3/2022',
+      relatedMemo: 'memo text',
+      opr: 'USD(A&S)'
+    },
+    {
+      id: 'DoDI 6000.06',
+      link: 'https://www.esd.whs.mil/Directives/issuances/dodi/?page=2#frag',
+      issuanceDate: '6/6/2021',
+      subject: 'Relative link',
+      chNumber: '',
+      chDate: '',
+      relatedMemo: '',
+      opr: 'W'
+    }
+  ]);
+});
+
+test('DoDI: a row without a usable link still becomes a record', async (t) => {
+  const { body } = await dodiFrom(t, dodiPage(
+    dodiRow('dnnGridItem', 'DoWI 1000.04', '11/12/2019', 'No link', '&nbsp;', '', '<a href="memo.pdf">Memo</a>', 'USW(P&R)'),
+    dodiRow('dnnGridAltItem', '<a>DoDI 4000.04</a>', '4/4/2021', 'Anchor without href', '', '', '', 'Y'),
+    dodiRow('dnnGridItem', '<a href="http://[bad">DoDI 5000.05</a>', '5/5/2021', 'Unparseable link', '', '', '', 'Z')
+  ));
+  assert.deepStrictEqual(body.collection.map(item => [item.id, item.link, item.chNumber, item.relatedMemo]), [
+    ['DoWI 1000.04', '', '', 'Memo'],
+    ['DoDI 4000.04', '', '', ''],
+    ['DoDI 5000.05', 'http://[bad', '', '']
+  ]);
+});
+
+test('DoDI: rows that are not issuances are skipped', async (t) => {
+  const { body } = await dodiFrom(t, dodiPage(
+    dodiRow('dnnGridItem', 'too short', 'x'),
+    dodiRow('dnnGridItem', '<a href="relative/path.pdf"></a>   ', '3/3/2021', 'Empty number', '', '', '', 'X'),
+    dodiRow('notgrid', '<a href="skip.pdf">skip</a>', '', '', '', '', '', ''),
+    dodiRow('dnnGridAltItem', 'DoDI 7000.07', '7/7/2021', 'The only real row', '', '', '', 'V')
+  ));
+  assert.strictEqual(body.totalCount, 1);
+  assert.strictEqual(body.collection[0].id, 'DoDI 7000.07');
+});
+
+test('DoDI: only the cells of the row itself are counted', async (t) => {
+  // A table nested in a cell has cells of its own. They must not make a short
+  // row look complete, and they must not shift the columns of a full row.
+  const nested = '<table><tr><td>inner a</td><td>inner b</td><td>inner c</td><td>inner d</td><td>inner e</td><td>inner f</td></tr></table>';
+  const { body } = await dodiFrom(t, dodiPage(
+    dodiRow('dnnGridItem', `short ${nested}`, 'x'),
+    dodiRow('dnnGridItem', `${nested}<a href="x.pdf">DoDI 2000.02</a>`, '1/1/2020', 'Nested table', '', '', '', 'OPR')
+  ));
+  assert.strictEqual(body.totalCount, 1);
+  assert.strictEqual(body.collection[0].id, 'DoDI 2000.02');
+  assert.strictEqual(body.collection[0].issuanceDate, '1/1/2020');
+  assert.strictEqual(body.collection[0].opr, 'OPR');
+});
+
+test('DoDI: paging slices the parsed list', async (t) => {
+  const rows = [1, 2, 3, 4, 5].map(n => dodiRow(n % 2 ? 'dnnGridItem' : 'dnnGridAltItem', `DoDI 100${n}.0${n}`, '', '', '', '', '', ''));
+  const { body } = await dodiFrom(t, dodiPage(...rows), '?page=2&pageSize=2');
+  assert.strictEqual(body.totalCount, 5);
+  assert.strictEqual(body.totalPages, 3);
+  assert.strictEqual(body.hasNextPage, true);
+  assert.deepStrictEqual(body.collection.map(item => item.id), ['DoDI 1003.03', 'DoDI 1004.04']);
+});
+
 test('Navy directives: a firewall rejection page is not passed on as a success', async (t) => {
   const rejection = '<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. ' +
     'Please consult with your administrator.<br><br>Your support ID is: &lt;123&gt;</body></html>';

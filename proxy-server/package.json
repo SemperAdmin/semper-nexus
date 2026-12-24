@@ -17,12 +17,15 @@
     "cors": "^2.8.5",
     "axios": "^1.20.0",
     "express-rate-limit": "^8.7.0",
-    "cheerio": "^1.0.0-rc.12"
+    "parse5": "^8.1.1",
+    "parse5-htmlparser2-tree-adapter": "^8.0.2",
+    "css-select": "^7.0.0",
+    "domutils": "^4.1.2"
   },
   "devDependencies": {
     "nodemon": "^3.0.1"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.19.0"
   }
 }

@@ -2,7 +2,6 @@ const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
 const https = require('https');
-const cheerio = require('cheerio');
 
 // Rate limiting to prevent abuse
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
@@ -422,7 +421,7 @@ app.get('/api/navmc-forms', async (req, res) => {
 // DoDI Issuances scraper
 // Source: https://www.esd.whs.mil/Directives/issuances/dodi/
 // Page is a DNN ASP.NET table with all issuances on one page (~1000 rows).
-// Parse with cheerio, cache 1 hour, serve paginated subsets.
+// Parse the table, cache 1 hour, serve paginated subsets.
 
 const DODI_UPSTREAM_URL = 'https://www.esd.whs.mil/Directives/issuances/dodi/';
 const DODI_BASE_URL = 'https://www.esd.whs.mil';
@@ -441,9 +440,78 @@ function resetFeedCaches() {
   dodiCache = emptyDodiCache();
 }
 
+// The HTML packages are ES modules and this file is CommonJS, so they are
+// loaded with import() on first use and reused after that. Loading them here
+// and not at startup also means a runtime that cannot load them loses this one
+// route and not the whole service.
+let htmlToolsLoading = null;
+function loadHtmlTools() {
+  if (!htmlToolsLoading) {
+    htmlToolsLoading = Promise.all([
+      import('parse5'),
+      import('parse5-htmlparser2-tree-adapter'),
+      import('css-select'),
+      import('domutils')
+    ]).then(([parse5, treeAdapter, cssSelect, domutils]) => ({
+      // parse5 builds the tree a browser would, including the implied tbody.
+      parseDocument: html => parse5.parse(html, { treeAdapter: treeAdapter.adapter }),
+      selectAll: cssSelect.selectAll,
+      selectOne: cssSelect.selectOne,
+      textContent: domutils.textContent
+    })).catch(error => {
+      htmlToolsLoading = null;
+      throw error;
+    });
+  }
+  return htmlToolsLoading;
+}
+
+// Each issuance row carries class dnnGridItem or dnnGridAltItem.
+// Cells in order: Issuance #, Issuance Date, Subject, CH #, CH Date,
+// Related Memo, OPR.
+function parseDodiIssuances(html, { parseDocument, selectAll, selectOne, textContent }) {
+  if (typeof html !== 'string') {
+    throw new TypeError('The DoDI source did not return HTML text');
+  }
+
+  const items = [];
+
+  for (const row of selectAll('tr.dnnGridItem, tr.dnnGridAltItem', parseDocument(html))) {
+    // The row's own cells only. A table nested inside a cell has cells too.
+    const cells = row.children.filter(node => node.type === 'tag' && node.name === 'td');
+    if (cells.length < 7) continue;
+    const cellText = index => textContent(cells[index]);
+
+    const linkEl = selectOne('a', cells[0]);
+    const id = ((linkEl && textContent(linkEl)) || cellText(0) || '').trim().replace(/\s+/g, ' ');
+    if (!id) continue;
+
+    let link = ((linkEl && linkEl.attribs.href) || '').trim();
+    // Resolve any relative form (root-, protocol-, or path-relative) against
+    // the page the table came from; leave unparseable values as-is.
+    if (link) {
+      try { link = new URL(link, DODI_UPSTREAM_URL).href; } catch (e) { /* keep raw */ }
+    }
+
+    items.push({
+      id,
+      link,
+      issuanceDate: cellText(1).trim(),
+      subject: cellText(2).trim().replace(/\s+/g, ' '),
+      chNumber: cellText(3).trim().replace(/\s+/g, ' '),
+      chDate: cellText(4).trim(),
+      relatedMemo: cellText(5).trim().replace(/\s+/g, ' '),
+      opr: cellText(6).trim().replace(/\s+/g, ' ')
+    });
+  }
+
+  return items;
+}
+
 async function refreshDodiCache() {
   const t0 = Date.now();
   console.log('[DODI] Refreshing cache - fetching from esd.whs.mil');
+  const htmlTools = await loadHtmlTools();
 
   const response = await upstream.get(DODI_UPSTREAM_URL, {
     timeout: 60000,
@@ -453,45 +521,7 @@ async function refreshDodiCache() {
     }
   });
 
-  const $ = cheerio.load(response.data);
-  const items = [];
-
-  // Each issuance row carries class dnnGridItem or dnnGridAltItem.
-  // Cells in order: Issuance #, Issuance Date, Subject, CH #, CH Date,
-  // Related Memo, OPR.
-  $('tr.dnnGridItem, tr.dnnGridAltItem').each((_, row) => {
-    const cells = $(row).find('> td');
-    if (cells.length < 7) return;
-
-    const linkEl = cells.eq(0).find('a').first();
-    const id = (linkEl.text() || cells.eq(0).text() || '').trim().replace(/\s+/g, ' ');
-    if (!id) return;
-
-    let link = (linkEl.attr('href') || '').trim();
-    // Resolve any relative form (root-, protocol-, or path-relative) against
-    // the page the table came from; leave unparseable values as-is.
-    if (link) {
-      try { link = new URL(link, DODI_UPSTREAM_URL).href; } catch (e) { /* keep raw */ }
-    }
-
-    const issuanceDate = cells.eq(1).text().trim();
-    const subject = cells.eq(2).text().trim().replace(/\s+/g, ' ');
-    const chNumber = cells.eq(3).text().trim().replace(/\s+/g, ' ');
-    const chDate = cells.eq(4).text().trim();
-    const relatedMemo = cells.eq(5).text().trim().replace(/\s+/g, ' ');
-    const opr = cells.eq(6).text().trim().replace(/\s+/g, ' ');
-
-    items.push({
-      id,
-      link,
-      issuanceDate,
-      subject,
-      chNumber,
-      chDate,
-      relatedMemo,
-      opr
-    });
-  });
+  const items = parseDodiIssuances(response.data, htmlTools);
 
   dodiCache = {
     fetchedAt: Date.now(),
