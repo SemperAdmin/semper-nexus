@@ -131,7 +131,7 @@ function parseRows($, html) {
 }
 
 async function scrapeAllPages() {
-  const cheerio = await import('cheerio');
+  const { load } = await import('./html-query.mjs');
 
   console.log('[Court-Martial] Fetching page 1:', SOURCE_URL);
   const firstHtml = await fetchPage(SOURCE_URL);
@@ -144,7 +144,7 @@ async function scrapeAllPages() {
   const seen = new Set();
 
   const absorb = html => {
-    for (const row of parseRows(cheerio.load(html), html)) {
+    for (const row of parseRows(load(html), html)) {
       if (seen.has(row.period)) { continue; }
       seen.add(row.period);
       collected.push(row);

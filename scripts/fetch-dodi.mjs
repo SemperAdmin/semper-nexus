@@ -143,13 +143,13 @@ if (typeof module !== 'undefined' && module.exports) {
 
 async function main() {
   console.log('[DoDI] Starting fetch process...');
-  const cheerio = await import('cheerio');
+  const { load } = await import('./html-query.mjs');
 
   let issuances;
   try {
     console.log('[DoDI] Fetching:', SOURCE_URL);
     const html = await fetchPage(SOURCE_URL);
-    issuances = parseDodi(cheerio.load(html));
+    issuances = parseDodi(load(html));
     console.log(`[DoDI] Parsed ${issuances.length} rows from the DNN table`);
   } catch (error) {
     console.error('[DoDI] Fetch failed:', error.message);

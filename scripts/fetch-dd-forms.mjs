@@ -162,7 +162,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
 async function main() {
   console.log('[DD Forms] Starting fetch process...');
-  const cheerio = await import('cheerio');
+  const { load } = await import('./html-query.mjs');
 
   const collected = [];
   const failedPages = [];
@@ -170,7 +170,7 @@ async function main() {
     try {
       console.log('[DD Forms] Fetching:', url);
       const html = await fetchPage(url);
-      const rows = parseDdForms(cheerio.load(html), url);
+      const rows = parseDdForms(load(html), url);
       console.log(`[DD Forms]   ${rows.length} rows`);
       collected.push(...rows);
     } catch (error) {

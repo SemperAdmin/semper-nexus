@@ -13,7 +13,7 @@
 import { readFile, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import * as cheerio from 'cheerio';
+import { load } from './html-query.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -77,8 +77,8 @@ async function fetchSecnavDirectives() {
     // Fetch HTML
     const html = await fetchDirect(SECNAV_URL);
 
-    // Parse HTML with Cheerio
-    const $ = cheerio.load(html);
+    // Parse HTML
+    const $ = load(html);
     const directives = [];
 
     // SharePoint typically uses specific classes or table structures
